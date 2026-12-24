@@ -1,4 +1,6 @@
-FROM python:3.12-slim
+# bullseye (glibc 2.31) on purpose: newer glibc starts threads with clone3, which the seccomp profile of
+# Docker < 20.10.10 rejects ("pthread_create failed: Operation not permitted", CUDA error 304).
+FROM python:3.12-slim-bullseye
 COPY --from=ghcr.io/astral-sh/uv:0.11.23 /uv /bin/uv
 WORKDIR /app
 COPY pyproject.toml uv.lock ./
