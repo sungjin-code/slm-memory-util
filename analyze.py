@@ -1,0 +1,203 @@
+"""Metrics from the logs alone (no model, no API). Also usable while an experiment is still running.
+
+Usage: analyze.py      (every experiment under results/<RUN_NAME>)
+[lo, hi] columns are 95% bootstrap intervals that resample personas, since a persona's tests share one history.
+"""
+import csv
+import json
+
+import numpy as np
+
+import mpt
+from common import EXPR, RUN, entry, load_tests, log, read_jsonl
+
+KS = [1, 3, 5, 10, 20]
+COVER = [0.5, 0.8, 0.9, 0.95, 1.0]
+
+
+def ratio(persona, num, den=None):
+    """sum(num)/sum(den) with a persona-level bootstrap interval. None when den is empty."""
+    num = np.asarray(num, float)
+    den = np.ones_like(num) if den is None else np.asarray(den, float)
+    if not den.sum():
+        return None, None, None
+    _, idx = np.unique(persona, return_inverse=True)
+    n, d = np.bincount(idx, num), np.bincount(idx, den)
+    pick = np.random.default_rng(0).integers(0, len(n), (1000, len(n)))
+    nb, db = n[pick].sum(1), d[pick].sum(1)
+    lo, hi = np.percentile(nb[db > 0] / db[db > 0], [2.5, 97.5])
+    return num.sum() / den.sum(), lo, hi
+
+
+def put(row, name, triple):
+    row[name], row[f"{name}_lo"], row[f"{name}_hi"] = triple
+
+
+def save(path, rows):
+    if not rows:
+        return
+    with open(path, "w", newline="", encoding="utf-8") as f:
+        w = csv.DictWriter(f, list(dict.fromkeys(k for r in rows for k in r)))
+        w.writeheader()
+        w.writerows({k: round(v, 4) if isinstance(v, float) else v for k, v in r.items()} for r in rows)
+    log("wrote", path, len(rows), "rows")
+
+
+def slices(rows, a="expression", b="preference_type"):
+    """(a value, b value, rows) for every combination, including 'all'."""
+    for e in ["all", *sorted({r[a] for r in rows})]:
+        for p in ["all", *sorted({r[b] for r in rows})]:
+            part = [r for r in rows if e in ("all", r[a]) and p in ("all", r[b])]
+            if part:
+                yield e, p, part
+
+
+def exp1(d):
+    """Also reads exp1_mpt, where an instance has several oracle sessions: R@k then means all of them are in top-k."""
+    rows = list({(r["test_id"], r["expression"], r["query"], r["retriever"]): r for r in read_jsonl(d / "ranks.jsonl")}.values())
+    multi = d.name.endswith("_mpt")
+    ename, qname, pname = ("reasoning_type", "query_type", "conflict") if multi else ("expression", "query", "preference_type")
+    summary, curve = [], []
+    for name in sorted({r["retriever"] for r in rows}):
+        for q in sorted({r["query"] for r in rows}):
+            for e, p, part in slices([r for r in rows if r["retriever"] == name and r["query"] == q]):
+                rk, tk = np.array([r["rank"] for r in part]), np.array([r["budget_tokens"] for r in part])
+                opt, who = np.array([r["rank_optimistic"] for r in part]), [r["persona"] for r in part]
+                ranks = [r.get("oracle_ranks") or [r["rank"]] for r in part]
+                first = np.array([x[0] for x in ranks])
+                s = {"retriever": name, qname: q, ename: e, pname: p, "n": len(part)}
+                for k in KS:
+                    put(s, f"R@{k}", ratio(who, rk <= k))
+                    if multi:
+                        put(s, f"hit@{k}", ratio(who, first <= k))
+                        put(s, f"recall@{k}", ratio(who, [np.mean(np.array(x) <= k) for x in ranks]))
+                put(s, "MRR", ratio(who, 1 / first))
+                put(s, "nDCG@10", ratio(who, [sum(1 / np.log2(v + 1) for v in x if v <= 10)
+                                              / sum(1 / np.log2(v + 2) for v in range(min(len(x), 10))) for x in ranks]))
+                # smallest budget that holds the oracle for this share of queries
+                for c in COVER:
+                    s[f"k@{c:.0%}"] = int(np.quantile(rk, c, method="inverted_cdf"))
+                    s[f"tokens@{c:.0%}"] = int(np.quantile(tk, c, method="inverted_cdf"))
+                    if multi:
+                        s[f"k_first@{c:.0%}"] = int(np.quantile(first, c, method="inverted_cdf"))
+                s["mean_rank"], s["tied_share"] = float(rk.mean()), float((rk != opt).mean())
+                s["MRR_optimistic"] = float((1 / opt).mean())
+                if multi:
+                    s["mean_oracle_sessions"] = float(np.mean([len(x) for x in ranks]))
+                summary.append(s)
+                if p == "all":
+                    curve += [{"retriever": name, qname: q, ename: e, "k": k, "recall": float((rk <= k).mean()),
+                               "hit": float((first <= k).mean())}
+                              for k in range(1, max(r["n_chunks"] for r in part) + 1)]
+    save(d / "summary.csv", summary)
+    save(d / "recall_curve.csv", curve)
+    for s in summary:
+        if s[pname] == "all":
+            log(f"{s['retriever']:8} {s[qname]:10} {s[ename]:12} n={s['n']} R@1={s['R@1']:.3f} R@10={s['R@10']:.3f} "
+                f"MRR={s['MRR']:.3f} k@90%={s['k@90%']} k@100%={s['k@100%']}")
+
+
+def gen_stats(d, gens, conds, tasks):
+    usage = []
+    for c in conds:
+        for task in tasks:
+            part = [r for (_, cc, kk), r in gens.items() if (cc, kk) == (c, task)]
+            if part:
+                s = dict(condition=c, task=task, n=len(part),
+                         truncated=float(np.mean([r["finish_reason"] == "length" for r in part])),
+                         empty=float(np.mean([not r["response"] for r in part])))
+                for f in ("input_tokens", "output_tokens", "thinking_tokens", "reasoning_tokens", "cached_tokens", "latency"):
+                    v = [r[f] for r in part if r.get(f) is not None]
+                    if v:
+                        s[f"{f}_mean"], s[f"{f}_p95"], s[f"{f}_sum"] = float(np.mean(v)), float(np.percentile(v, 95)), float(sum(v))
+                usage.append(s)
+    save(d / "generation_stats.csv", usage)
+
+
+def exp2_mpt(d):
+    data = mpt.load()
+    insts = {i["id"]: i for i in data["instances"]}
+    gens = {(r["test_id"], r["cond"], r["task"]): r for p in sorted((d / "gen").glob("*.jsonl"))
+            for r in read_jsonl(p) if r["test_id"] in insts}
+    items = []
+    for (i, cond, _), g in gens.items():
+        inst, pred = insts[i], mpt.parse(g["response"])
+        mem = mpt.memory_text(data, inst, cond)
+        items.append(dict(
+            test_id=i, condition=cond, history_id=inst["history_id"], reasoning_type=inst["reasoning_type"],
+            query_type=inst["query_type"], conflict="conflict" if inst["conflict"] else "no_conflict",
+            n_oracle=len(inst["oracle"]), **mpt.score(inst, pred),
+            gold_in_context=any(mpt.contains(mem, c["arguments"][s]) for c in inst["gold_calls"]
+                                for s in inst["implicit_slots"] if s in c["arguments"]),
+            prediction=json.dumps(pred, ensure_ascii=False)))
+    out = []
+    for cond in mpt.CONDS:
+        rows = [r for r in items if r["condition"] == cond]
+        groups = [("all", "all", c, [r for r in rows if c in ("all", r["conflict"])]) for c in ("conflict", "no_conflict")]
+        groups += [(a, b, "all", part) for a, b, part in slices(rows, "reasoning_type", "query_type")]
+        for rtype, qtype, conf, part in groups:
+            if not part:
+                continue
+            who = [r["history_id"] for r in part]
+            s = dict(condition=cond, reasoning_type=rtype, query_type=qtype, conflict=conf, n=len(part))
+            for m in ("o_f1", "imp_f1", "exp_f1"):
+                put(s, m, ratio(who, [r[m] for r in part]))
+            put(s, "exact", ratio(who, [r["o_f1"] == 1 for r in part]))
+            for m in ("parse_fail", "wrong_function", "gold_in_context"):
+                s[m] = float(np.mean([r[m] for r in part]))
+            out.append(s)
+    save(d / "metrics.csv", out)
+    save(d / "items.csv", items)
+    gen_stats(d, gens, mpt.CONDS, ("call",))
+    for s in out:
+        if s["query_type"] == "all" and s["conflict"] == "all":
+            log(f"{s['condition']:7} {s['reasoning_type']:10} n={s['n']} O-F1={s['o_f1']:.3f} IMP-F1={s['imp_f1']:.3f} "
+                f"EXP-F1={s['exp_f1']:.3f} parse_fail={s['parse_fail']:.3f}")
+
+
+def exp2(d):
+    tests = {t["test_id"]: t for t in load_tests()}
+    key = lambda r: (r["test_id"], r["cond"], r["task"])
+    gens = {key(r): r for p in sorted((d / "gen").glob("*.jsonl")) for r in read_jsonl(p) if r["test_id"] in tests}
+    judge = {key(r): r["score"] == "pass" for r in read_jsonl(d / "judge.jsonl") if r["test_id"] in tests}
+
+    items = []  # one row per test x condition with both judgements
+    for i, t in tests.items():
+        base = dict(test_id=i, persona=t["persona_id"], preference_type=t["preference_type"])
+        for c in EXPR:
+            if (i, c, "know") in judge and (i, c, "act") in judge:
+                items.append(dict(**base, expression=c, know=judge[i, c, "know"], act=judge[i, c, "act"]))
+    out = []
+    for e, p, part in slices(items):
+        who = [r["persona"] for r in part]
+        k, a = np.array([r["know"] for r in part]), np.array([r["act"] for r in part])
+        s = dict(condition=e, preference_type=p, n=len(part))
+        put(s, "know", ratio(who, k))
+        put(s, "act", ratio(who, a))
+        for name, v in (("kp_ap", k & a), ("kp_af", k & ~a), ("kf_ap", ~k & a), ("kf_af", ~k & ~a)):
+            s[name] = float(v.mean())
+        put(s, "memory_utilization", ratio(who, k & a, k))  # known and applied / known
+        put(s, "action_gap", ratio(who, k & ~a, k))         # known but not applied / known
+        put(s, "prior_guess", ratio(who, ~k & a, ~k))       # not known but applied / not known
+        out.append(s)
+    save(d / "metrics.csv", out)
+    save(d / "items.csv", items)
+
+    gen_stats(d, gens, EXPR, ("know", "act"))
+    f3 = lambda x: "  -  " if x is None else f"{x:.3f}"
+    for s in out:
+        if s["preference_type"] == "all":
+            log(f"{s['condition']:12} n={s['n']} know={f3(s['know'])} act={f3(s.get('act'))} "
+                f"MUR={f3(s.get('memory_utilization'))} prior_guess={f3(s.get('prior_guess'))}")
+
+
+def main():
+    for d in sorted(RUN.glob("*")):
+        if (d / "ranks.jsonl").exists():
+            exp1(d)
+        elif (d / "gen").exists():
+            (exp2_mpt if d.name.startswith("exp2_mpt_") else exp2)(d)
+
+
+if __name__ == "__main__":
+    entry(main)

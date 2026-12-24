@@ -1,0 +1,207 @@
+# slm-memory-util
+
+[KnowAct](https://anonymous.4open.science/r/KnowAct_Benchmark-5BEB/)와 [MPT](https://anonymous.4open.science/r/MPT-4051/)(arXiv:2604.17886) 두 벤치마크로 실험합니다. 모든 코드는 Docker 컨테이너 안에서 실행합니다.
+
+| 명령 | 데이터 | 내용 | 자원 |
+|---|---|---|---|
+| `exp1` | KnowAct | BM25와 bge-m3가 oracle 청크(선호 단서가 담긴 청크)를 담으려면 몇 개를 가져와야 하는가 | GPU 1대 |
+| `exp2-slm` | KnowAct | oracle 청크를 컨텍스트에 줬을 때 Qwen3-1.7B의 성능 | GPU 여러 대, judge API(gpt-5.1) |
+| `exp1-mpt` | MPT | 위 검색 실험. 단위는 과거 세션, oracle 세션은 여러 개 | GPU 1대 |
+| `exp2-slm-mpt` | MPT | oracle 세션을 줬을 때 Qwen3-1.7B의 도구 호출 성능 | GPU 여러 대, **API 불필요** |
+
+## 1. 준비
+
+서버에 필요한 것은 Docker와 [NVIDIA Container Toolkit](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html)입니다. Python과 패키지는 이미지 안에 설치됩니다. 이미지의 torch는 CUDA 11.8 빌드이며 CUDA 11.x 드라이버(450.80 이상)에서 동작합니다.
+
+모든 결과물은 저장소 루트 기준 `../../data/sungjin/`에 저장됩니다. **`../../data`가 있는 위치에 clone하세요.** 예를 들어 데이터 폴더가 `/workspace/data`라면 저장소는 `/workspace/<임의 폴더>/slm-memory-util`에 둡니다.
+
+```bash
+git clone <repo-url> slm-memory-util
+cd slm-memory-util
+cp .env.example .env
+vi .env          # OPENAI_API_KEY 입력, GPU/CPU 확인
+```
+
+`.env`는 Linux 줄바꿈(LF)이어야 합니다. Windows에서 만든 파일이면 `sed -i 's/\r$//' .env`를 실행하세요.
+
+## 2. 실행
+
+### 한 번에 실행 (GPU 0~5)
+
+```bash
+LIMIT=5 bash run_all.sh   # 시험 실행: 테스트 5개씩 (.env의 RUN_NAME을 trial로 바꾸고)
+bash run_all.sh           # 본 실행 (RUN_NAME을 되돌린 뒤)
+bash run.sh status        # 진행 상황 (자세한 방법은 아래 '진행 상황 확인')
+```
+
+`run_all.sh`는 다음을 순서대로 수행합니다. 어느 단계든 실패하면 거기서 멈춥니다.
+
+1. 이미지 빌드
+2. GPU 인식, 메모리, 저장 경로 확인
+3. judge 모델 1회 호출 (키 오류나 지원 종료 모델을 미리 확인)
+4. 데이터와 모델 다운로드. 끝날 때까지 기다립니다 (처음에는 약 30분)
+5. 네 실험을 동시에 시작
+
+4단계까지는 터미널을 유지해야 합니다. SSH가 끊길 수 있으면 `tmux`나 `screen`에서 실행하세요. 실험이 시작된 뒤에는 터미널을 닫아도 됩니다. 다시 실행해도 완료된 작업은 건너뛰고, 실행 중인 실험은 그대로 둡니다. 시험 실행의 컨테이너가 아직 돌고 있으면 끝난 뒤에 본 실행을 시작하세요.
+
+| 실험 | GPU (`.env`) | CPU 상한 (`.env`) |
+|---|---|---|
+| `exp1` | `EXP1_GPUS=0` | `EXP1_CPUS=2` |
+| `exp1-mpt` | `EXP1_MPT_GPUS=1` | `EXP1_MPT_CPUS=2` |
+| `exp2-slm` | `EXP2_SLM_GPUS=2,3` | `EXP2_SLM_CPUS=2` |
+| `exp2-slm-mpt` | `EXP2_SLM_MPT_GPUS=4,5` | `EXP2_SLM_MPT_CPUS=2` |
+
+컨테이너당 최대 2코어입니다. `exp2-*`는 GPU worker 2개가 1코어씩 나눠 씁니다.
+
+### 하나씩 실행
+
+```bash
+bash run.sh build
+bash run.sh test          # 복구 로직과 지표 테스트 (GPU, API 불필요)
+bash run.sh check
+bash run.sh judge-check
+bash run.sh setup         # 끝날 때까지 bash run.sh status로 확인
+bash run.sh exp1          # exp1-mpt, exp2-slm, exp2-slm-mpt
+```
+
+### 컨테이너 이름
+
+| 컨테이너 | 내용 |
+|---|---|
+| `sungjin_setup` | 데이터와 모델 다운로드 |
+| `sungjin_exp1`, `sungjin_exp1-mpt` | 검색 실험 (KnowAct, MPT) |
+| `sungjin_exp2-slm`, `sungjin_exp2-slm-mpt` | SLM 실험 (KnowAct, MPT) |
+| `sungjin_test`, `sungjin_check`, `sungjin_judge-check`, `sungjin_analyze` | 잠깐 실행되고 삭제됨 |
+
+아래 명령의 `<이름>`은 `sungjin_`을 뺀 부분입니다(예: `exp2-slm`).
+
+### 진행 상황 확인
+
+```bash
+bash run.sh status              # 컨테이너 상태, 실험별 진행률(status.json), 최근 로그
+bash run.sh logs exp2-slm       # 로그 실시간 보기 (Ctrl+C로 빠져나와도 실험은 계속됨)
+bash run.sh analyze             # 지금까지의 결과로 지표 계산 (실행 중에도 가능)
+
+docker ps -a -f name=sungjin_   # 컨테이너 목록과 종료 코드
+docker stats                    # 컨테이너별 CPU, 메모리 사용량
+nvidia-smi                      # GPU 사용률과 메모리
+```
+
+**`docker logs`는 아무것도 보여주지 않습니다.** 로그는 파일로만 남깁니다.
+
+```bash
+ls ../../data/sungjin/results/<RUN_NAME>/logs/
+tail -f ../../data/sungjin/results/<RUN_NAME>/logs/exp2-slm.log
+cat ../../data/sungjin/results/<RUN_NAME>/*/errors.jsonl    # 실패한 항목
+```
+
+컨테이너 상태의 `Exited (코드)`는 다음을 뜻합니다.
+
+| 코드 | 의미 | 조치 |
+|---|---|---|
+| 0 | 정상 완료 | 없음 |
+| 78 | 재시도해도 안 되는 오류 (API 키, 지원 종료 모델, 설정 불일치, 파일 없음) | 로그의 `FATAL` 확인 후 고치고 다시 실행 |
+| 137, 143 | 강제 종료 또는 `docker stop` | 다시 실행하면 이어짐 |
+| 그 외 | 연속 재시작 한도 초과 | 로그와 `errors.jsonl` 확인 |
+
+### 중단과 재개
+
+```bash
+bash run.sh stop exp2-slm       # 하나 중단
+bash run.sh stop all            # 이 프로젝트의 컨테이너 모두 중단
+bash run.sh exp2-slm            # 중단한 지점부터 이어서 실행
+bash run_all.sh                 # 전부 이어서 실행
+```
+
+- 직접 하려면 `docker stop sungjin_exp2-slm`을 씁니다. 응답이 없으면 `docker kill sungjin_exp2-slm`을 씁니다. 둘 다 저장된 결과는 남습니다.
+- **컨테이너 안이나 `nvidia-smi`에 보이는 프로세스를 `kill`하지 마세요.** 자동 복구가 다시 띄웁니다. 멈추려면 컨테이너를 중단하세요.
+- `run_all.sh`가 다운로드를 기다리는 중에 Ctrl+C를 눌러도 `sungjin_setup`은 계속 돕니다. `bash run.sh stop setup`으로 멈춥니다.
+- 서버가 재부팅되면 컨테이너는 자동으로 다시 시작하지 않습니다. 같은 명령을 다시 실행하세요.
+- 처음부터 다시 하려면 결과를 지우지 말고 `.env`의 `RUN_NAME`을 새 이름으로 바꾸세요.
+
+## 3. GPU와 CPU 지정
+
+GPU 번호는 `nvidia-smi` 순서의 0~7입니다. `.env`의 위 항목을 바꾸면 됩니다. `exp2-*`는 GPU당 worker 1개를 띄우고, `exp1*`은 GPU 1대를 씁니다. CPU 상한은 `docker --cpus`로 적용합니다. `setup`, `test`, `analyze`도 2개입니다.
+
+## 4. 저장 위치
+
+```
+../../data/sungjin/
+  dataset/                 # KnowAct 데이터
+  mpt/                     # MPT 원본과 전처리 결과(processed.json)
+  models/                  # bge-m3, Qwen3-1.7B
+  hf_cache/                # Hugging Face 캐시
+  results/<RUN_NAME>/
+    logs/<이름>.log         # 실행 로그
+    exp1/
+      ranks.jsonl          # 쿼리×검색기별 순위, 점수, top-10, 필요 토큰
+      summary.csv          # Recall@k, MRR, nDCG@10, 필요한 k와 토큰
+      recall_curve.csv     # 모든 k의 recall
+    exp2_<모델>/
+      gen/*.jsonl          # 응답, thinking, 토큰 수, 종료 이유, 지연 시간, GPU
+      judge.jsonl          # 판정, 이유, 원문, 토큰
+      metrics.csv          # Know, Act, 2×2, MUR, Action Gap, Prior Guess
+      items.csv            # 테스트×조건별 판정 (추가 분석용)
+      generation_stats.csv # 잘림 비율, 토큰, 지연 시간
+    exp1_mpt/                # exp1과 같은 파일
+    exp2_mpt_<모델>/         # gen/, metrics.csv(O/IMP/EXP-F1), items.csv, generation_stats.csv
+    exp*/config.json       # 실험 설정과 git commit
+    exp*/errors.jsonl      # 실패 기록
+    exp*/status.json       # 진행률
+```
+
+컨테이너는 루트 파일시스템이 읽기 전용이고 이 폴더만 쓸 수 있습니다. 임시 파일은 메모리(`/tmp` tmpfs)에만 생깁니다.
+
+예외로 **Docker 이미지 자체**는 Docker 데몬의 저장 폴더(기본 `/var/lib/docker`)에 저장됩니다. 이 위치는 서버의 Docker 설정이라 이 저장소에서 바꿀 수 없습니다.
+
+## 5. 자가 복구와 이어하기
+
+| 상황 | 동작 |
+|---|---|
+| 항목 하나 실패 | `errors.jsonl`에 기록하고 다음 pass에서 재시도 (`MAX_PASSES`) |
+| API 429, 5xx, timeout | 지수 백오프로 재시도 |
+| 키 오류, 잔액 부족, 모델 없음 | 즉시 중단, 재시작 안 함. 로그의 `FATAL` 확인 |
+| CUDA OOM | 배치를 절반으로 줄여 재시도 |
+| GPU worker 종료 또는 멈춤 | 남은 작업을 다른 GPU에 재분배 (`WORKER_STALL_SEC`) |
+| 프로세스 종료 | 남은 worker를 정리하고 컨테이너 안에서 자동 재시작. 연속 `MAX_RESTARTS`회 실패하면 중단 (2시간 넘게 돈 뒤의 종료는 다시 1회부터) |
+| 검색 실험 멈춤 | `WORKER_STALL_SEC` 동안 진행이 없으면 종료 후 재시작 |
+| 서버 재부팅, 수동 중단 | 같은 명령을 다시 실행하면 이어서 진행 |
+
+저장된 항목은 다시 실행하지 않습니다. 모델, 생성 파라미터, judge, 프롬프트가 이전 실행과 다르면 이어하기를 거부합니다. 설정을 바꾸려면 새 `RUN_NAME`을 쓰세요.
+
+## 6. 실험 설정
+
+- **데이터:** 페르소나 50명, 테스트 쌍 1,000개, expression 3종(explicit, incidental, inferential)
+- **exp1 순위:** 동점인 청크는 모두 oracle보다 먼저 가져온다고 계산합니다. BM25는 질문과 언어가 다른 청크에서 0점 동점이 많습니다. oracle에 유리한 순위는 `rank_optimistic`에 함께 기록합니다.
+- **exp2 조건:** oracle 청크를 대화 히스토리로 준 3종(explicit, incidental, inferential). 메모리 없는 기준선(zero)은 실행하지 않습니다.
+- **exp2 판정:** Know는 공식 judge 프롬프트를 씁니다. Act는 응답 하나만 보고 선호 반영 여부를 판정합니다.
+- **SLM 생성:** thinking 켬, 모델 기본 샘플링(temperature 0.6, top_p 0.95, top_k 20), seed 고정
+- **지표의 `_lo`, `_hi`:** 페르소나 단위 bootstrap 95% 신뢰구간
+
+### 공식 저장소와 다른 점
+
+논문 수치와 직접 비교하지 마세요.
+
+- 공식 Act 판정은 zero-memory 응답과 비교하지만, 여기서는 zero를 실행하지 않아 응답 하나만 판정합니다. 판정이 더 관대해질 수 있습니다.
+- 공식 코드는 temperature 0으로 생성합니다. 여기서는 SLM을 샘플링으로 생성합니다.
+- judge는 gpt-5.1(reasoning effort `none`, temperature 0, flex)입니다. 공식 judge인 gpt-5는 지원이 종료됐습니다.
+- 공식 oracle test는 선호 문장만 줍니다. 여기서는 oracle 청크 전체를 줍니다.
+- SLM의 답이 비면(thinking이 `MAX_NEW_TOKENS`에서 잘리면) fail 처리합니다. 비율은 `generation_stats.csv`의 `truncated`에서 확인합니다.
+- GPU 배정이나 배치 크기가 달라지면 SLM의 샘플이 달라질 수 있습니다.
+
+## 7. MPT 실험
+
+`prepare_mpt.py`(`setup`에 포함)가 논문 공개 저장소에서 데이터를 받아 인스턴스 4,695개를 정리합니다.
+
+- **검색·컨텍스트 단위:** 과거 세션 1개(대화 + 그 세션에서 실행한 API 호출). `MPT_INCLUDE_CALLS=0`이면 대화만 씁니다.
+- **oracle 세션:** 정답 호출 `(함수, 인자, 값)`을 실행한 세션과, 그 값이 속한 선호 그룹의 근거 세션을 합칩니다. Transfer는 정답 값이 과거에 없어 선호 근거 세션만 해당합니다.
+- **exp1-mpt 지표:** `R@k`, `k@q%`, `rank`는 **모든** oracle 세션이 담기는 기준이고, `hit@k`, `k_first@q%`, MRR은 **첫** oracle 세션 기준입니다. `recall@k`는 top-k에 담긴 oracle 비율입니다.
+- **exp2-slm-mpt 채점:** 도구 호출을 파싱해 정답과 비교합니다. O-F1(전체 인자), IMP-F1(말하지 않은 인자), EXP-F1(말한 인자)이며 판정 모델을 쓰지 않습니다.
+- **프롬프트:** 도구 호출용 템플릿 하나를 쓰고 메모리 칸에 oracle 세션을 넣습니다. 논문 Figure 14의 프롬프트와는 다릅니다.
+- **라이선스:** MPT 데이터는 CC BY-NC-SA 4.0입니다. 저장소에 포함하지 않습니다.
+
+## 8. API 호출량
+
+`exp2-slm`은 생성은 로컬 GPU에서 하고, 판정에만 OpenAI API(gpt-5.1, flex)를 6,000회 씁니다. 재시도분은 별도이며 실제 토큰 수는 `judge.jsonl`에 기록됩니다.
+
+gpt-6-luna를 백본으로 하는 평가는 현재 실행 대상에서 제외했습니다.

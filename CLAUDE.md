@@ -1,0 +1,56 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+Experiments on two benchmarks: KnowAct (do memory systems know a user preference, and act on it?) and MPT (personalized tool calling from multi-session history). README.md (Korean) is the user-facing guide: the code is pushed to GitHub, cloned on an Ubuntu server (8 GPUs, CUDA 11.6 driver) and run by following it. Keep the README in step with behavior changes. The user writes in Korean.
+
+## Hard requirements
+
+- All code execution goes through Docker.
+- Every file the experiments write goes under `../../data/sungjin/` (relative to the repo root).
+- Experiments must recover from failures on their own, resume after interruption, and log enough to derive further metrics later.
+- Each process has an explicit GPU assignment (devices 0-7) and CPU limit, set in `.env`.
+- exp1 and exp2 run independently and may run in parallel; so do their MPT versions (`exp1-mpt`, `exp2-slm-mpt`, separate GPU settings).
+- The gpt-6-luna backbone run is excluded for now: `run.sh` has no command for it, though the `gpt` code path in `exp2_oracle_context.py` remains and is tested. The SLM run still needs `OPENAI_API_KEY` for the judge.
+
+## Commands
+
+```bash
+bash run_all.sh    # build, check, judge-check, setup, then all four experiments (server: GPUs 0-5)
+./run.sh build     # code is COPYed into the image: rebuild after every .py / entrypoint.sh change
+./run.sh test      # fake model and API, no GPU or key needed
+./run.sh check     # GPUs visible in the container, /data writable
+./run.sh setup     # download dataset (~25 min, rate limited) and models
+LIMIT=5 ./run.sh exp1          # smoke run on the first 5 tests
+LIMIT=5 ./run.sh exp2-slm      # containers are detached
+./run.sh status | logs <name> | stop <name> | analyze
+```
+
+A single test (there is no test framework; tests are plain functions):
+
+```bash
+docker run --rm --entrypoint python knowact -c "import test_recovery as t; t.test_parse()"
+```
+
+There is no linter configured. Dependencies are managed with uv (`uv add`, `uv lock`); the lock targets Linux x86_64 only, so `uv run` on a Windows dev machine is not expected to work.
+
+On a Windows dev machine (Git Bash): `export MSYS_NO_PATHCONV=1`, and use a separate env file such as `ENV_FILE=.env.verify` (ignored by git) whose `HOST_DATA_ROOT` is an existing `C:/...` or `/c/...` folder, because `../../data` does not exist there.
+
+## Architecture
+
+`run.sh` sources `.env`, then starts one container per experiment (named `sungjin_<command>`) with a read-only root filesystem, `HOST_DATA_ROOT` mounted at `/data`, and `--gpus` / `--cpus` from `.env`. Inside, `entrypoint.sh` redirects output to `results/<RUN_NAME>/logs/<name>.log` and restarts the process after a crash, except on exit code 78 (`common.EXIT_FATAL`, raised as `Fatal`: bad key, no credit, settings mismatch).
+
+`common.py` holds what every experiment shares: append-only jsonl that tolerates a torn last line, `Run.check_config` (refuses to resume a `RUN_NAME` whose settings differ), and `run_pool` with retry passes. Resume works by re-reading the jsonl logs and computing what is still pending; there is no separate checkpoint state. An item that never succeeds raises `Incomplete` and is never reported as finished.
+
+- `exp1_oracle_retrieval.py`: per persona x expression type, rank the chunks with BM25 and bge-m3 and record how deep the oracle chunk (the one carrying the target preference) sits. Ties are counted against the oracle (`rank`); `rank_optimistic` is kept alongside.
+- `exp2_oracle_context.py`: generate answers with the oracle chunk as chat history, then judge. No zero-memory baseline is run (the user's choice), for either dataset. The SLM path runs one worker subprocess per GPU, supervised by a parent that redistributes a dead or stalled worker's jobs.
+- MPT: `prepare_mpt.py` downloads the release and builds `processed.json` (with the oracle sessions); `mpt.py` holds the prompt, parser and F1 scoring, ported from the reference code in `mpt-pilot-main/` (git-ignored, not needed at run time). The same two experiment scripts take `mpt` as an argument; MPT uses no judge and no API.
+- `analyze.py`: recomputes all metrics from the logs alone; both experiments call it at the end.
+
+Settings that change results belong in the `check_config` dict, so that runs with different conditions are not mixed.
+
+## Benchmark fidelity
+
+The judge is gpt-5.1 with reasoning effort none and temperature 0 (the official gpt-5 is retired). The judge prompts and the 2x2 metrics follow the official repo (https://anonymous.4open.science/r/KnowAct_Benchmark-5BEB/; `ref_scripts/` holds a local, git-ignored copy of some of its scripts). The official Act judge is a paired comparison against a zero-memory response; since no `zero` condition is run, ours judges the single response. Deliberate deviations are listed in README section 6; add to that list when introducing another.
+
+The site allows about one request per second (429 otherwise), and its file listing is `/api/repo/<id>/files/?path=<dir>` (entries without `size` are folders).

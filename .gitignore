@@ -1,0 +1,26 @@
+# secrets and local settings
+.env
+.env.*
+!.env.example
+
+# data, models, results (kept under HOST_DATA_ROOT)
+data/
+models/
+hf_cache/
+results/
+ref_scripts/
+mpt-pilot-main/
+*.jsonl
+*.log
+
+# python / editor
+.venv/
+__pycache__/
+*.pyc
+.vscode/
+.idea/
+.claude/
+.DS_Store
+
+# reference
+mpt-pilot-main/
