@@ -200,7 +200,31 @@ GPU 번호는 `nvidia-smi` 순서의 0~7입니다. `.env`의 위 항목을 바�
 - **프롬프트:** 도구 호출용 템플릿 하나를 쓰고 메모리 칸에 oracle 세션을 넣습니다. 논문 Figure 14의 프롬프트와는 다릅니다.
 - **라이선스:** MPT 데이터는 CC BY-NC-SA 4.0입니다. 저장소에 포함하지 않습니다.
 
-## 8. API 호출량
+### LongMemEval 다운로드
+
+아직 실험에는 연결하지 않았고, `setup`에도 포함되지 않습니다. `bash run.sh build` 후 실행합니다. 저장 위치는 `longmemeval/`입니다.
+
+```bash
+docker run --rm --user "$(id -u):$(id -g)" --env-file .env -v "$(realpath ../../data/sungjin):/data" \
+  --entrypoint python knowact fetch_longmemeval.py          # oracle, s (약 290MB). m(2.7GB)은 인자로 지정
+```
+
+## 8. MemoryCode 검색 실험
+
+[MemoryCode](https://github.com/Cohere-Labs-Community/MemoryCode)(arXiv:2502.13791)로 `exp1`과 같은 검색 실험(BM25, bge-m3, 동점은 oracle에 불리하게)을 합니다. 생성과 judge는 없습니다.
+
+```bash
+bash run.sh build
+bash run.sh setup              # fetch_memorycode.py가 고정 커밋의 데이터를 memorycode/에 받습니다
+bash run.sh exp1-memorycode    # 결과: results/<RUN_NAME>/exp1_memorycode/
+```
+
+- GPU와 CPU는 `.env`의 `EXP1_MEMORYCODE_GPUS`, `EXP1_MEMORYCODE_CPUS`입니다. 없으면 `EXP1_GPUS`, 2코어입니다. `run_all.sh`에는 포함하지 않았습니다.
+- **검색 단위:** 세션 1개. **쿼리:** 마지막 세션의 `history_eval_query`(대화 360개, 쿼리 4,182개).
+- **oracle 세션:** 각 코딩 지시의 최신 버전이 나온 세션. 데이터에 oracle 필드가 없어 `instructions`에서 계산하며, 채점 정답(`history_regex`)과 다르면 중단합니다. 쿼리별이 아니라 대화별이라, 필요한 세션의 상한입니다.
+- **지표:** `exp1-mpt`와 같습니다. `history`는 short(ID 210 이하) / long, `instructions`는 지시 갱신 여부입니다. 토큰 수는 글자 수/4 추정입니다.
+
+## 9. API 호출량
 
 `exp2-slm`은 생성은 로컬 GPU에서 하고, 판정에만 OpenAI API(gpt-5.1, flex)를 6,000회 씁니다. 재시도분은 별도이며 실제 토큰 수는 `judge.jsonl`에 기록됩니다.
 

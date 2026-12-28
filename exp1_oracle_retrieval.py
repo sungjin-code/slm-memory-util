@@ -6,6 +6,8 @@ Output: results/<RUN_NAME>/exp1/ranks.jsonl (one row per query x retriever), the
 
 With the argument "mpt": the same on MPT, where the unit is a history session and an instance has several
 oracle sessions. rank = depth that holds all of them, rank_first = depth of the first one (exp1_mpt/).
+
+With "memorycode": the same on MemoryCode, see memorycode.py (exp1_memorycode/).
 """
 import faulthandler, os, re, sys
 from collections import defaultdict
@@ -13,6 +15,7 @@ from collections import defaultdict
 import numpy as np
 
 import analyze
+import memorycode
 import mpt
 from common import (EXPR, MAX_PASSES, Fatal, Incomplete, Jsonl, Run, device, entry, load_chunks, load_tests,
                     log, model_path, now, read_jsonl)
@@ -110,6 +113,22 @@ def run_unit_mpt(hid, insts, sessions, encode):
     return rows
 
 
+def run_unit_memorycode(d, encode):
+    from rank_bm25 import BM25Okapi
+    texts, queries = d["sessions"], d["queries"]
+    ids = list(range(len(texts)))
+    toks = np.array([len(t) // 4 for t in texts])  # ponytail: chars/4 estimate, as for MPT
+    bm25 = BM25Okapi([tok(x) for x in texts])
+    dense = encode(queries) @ encode(texts).T
+    rows = []
+    for n, (q, dv) in enumerate(zip(queries, dense)):
+        for name, s in (("bm25", bm25.get_scores(tok(q))), (EMBED, dv)):
+            rows.append(dict(test_id=f"{d['id']}-{n}", persona=d["id"],
+                             preference_type="updated" if d["updated"] else "not_updated", expression=d["history"],
+                             query="history", retriever=name, **rank_row(s, d["oracle"], toks, ids), time=now()))
+    return rows
+
+
 def plan(dataset):
     """(run name, {unit: row keys it must produce}, function computing a unit)"""
     keys = lambda items: {(i, e, q, r) for i, e, q in items for r in ("bm25", EMBED)}
@@ -120,6 +139,11 @@ def plan(dataset):
             by_hist[i["history_id"]].append(i)
         units = {(h,): keys((i["id"], i["reasoning_type"], i["query_type"]) for i in by_hist[h]) for h in sorted(by_hist)}
         return "exp1_mpt", units, lambda u, enc: run_unit_mpt(u[0], by_hist[u[0]], data["histories"][u[0]], enc)
+    if dataset == "memorycode":
+        data = {d["id"]: d for d in memorycode.load()}
+        units = {(i,): keys((f"{i}-{n}", d["history"], "history") for n in range(len(d["queries"])))
+                 for i, d in data.items()}
+        return "exp1_memorycode", units, lambda u, enc: run_unit_memorycode(data[u[0]], enc)
     by_persona = defaultdict(list)
     for t in load_tests():
         by_persona[t["persona_id"]].append(t)
@@ -134,6 +158,8 @@ def main(dataset="knowact"):
     cfg = dict(embed_model=os.environ["EMBED_MODEL"], max_seq=MAX_SEQ, tie="pessimistic")
     if dataset == "mpt":
         cfg.update(dataset="mpt", include_calls=mpt.INCLUDE_CALLS)
+    elif dataset == "memorycode":
+        cfg.update(dataset="memorycode")
     run.check_config(cfg)
     path = run.dir / "ranks.jsonl"
 

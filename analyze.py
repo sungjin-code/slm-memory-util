@@ -53,10 +53,13 @@ def slices(rows, a="expression", b="preference_type"):
 
 
 def exp1(d):
-    """Also reads exp1_mpt, where an instance has several oracle sessions: R@k then means all of them are in top-k."""
+    """Also reads exp1_mpt and exp1_memorycode, where a query has several oracle sessions: R@k then means all of them
+    are in top-k."""
     rows = list({(r["test_id"], r["expression"], r["query"], r["retriever"]): r for r in read_jsonl(d / "ranks.jsonl")}.values())
-    multi = d.name.endswith("_mpt")
-    ename, qname, pname = ("reasoning_type", "query_type", "conflict") if multi else ("expression", "query", "preference_type")
+    multi = d.name.endswith(("_mpt", "_memorycode"))
+    ename, qname, pname = {"exp1_mpt": ("reasoning_type", "query_type", "conflict"),
+                           "exp1_memorycode": ("history", "query", "instructions")}.get(
+                               d.name, ("expression", "query", "preference_type"))
     summary, curve = [], []
     for name in sorted({r["retriever"] for r in rows}):
         for q in sorted({r["query"] for r in rows}):

@@ -213,6 +213,31 @@ def test_mpt():
     assert float(total["oracle"][head.index("o_f1")]) == 1
 
 
+def test_memorycode():
+    import memorycode
+    topics = dict(instructions=[dict(id=0, regex=[["function", "^a_"], ["function", "^b_"]]),
+                                dict(id=1, regex=[["class", "^C"]])])
+    last = dict(text="s2 noise", history_regex=[["function", "^b_"], ["class", "^C"]], history_eval_query=["q0", "q1"])
+    d = dict(instructions=[[[0, 0]], [[1, 0]], [[0, 1]], [-1]],
+             sessions=[dict(text="s0 old"), dict(text="s1"), dict(text="s2"), last])
+    (memorycode.DIR / "dataset").mkdir(parents=True)
+    common.write_json(memorycode.DIR / "topics.json", topics)
+    common.write_json(memorycode.DIR / "dataset" / "dialogue_211.json", d)
+    [x] = memorycode.load()
+    # the overwritten version in session 0 is not an oracle
+    assert (x["oracle"], x["updated"], x["history"]) == ([1, 2], True, "long")
+    name, units, compute = e1.plan("memorycode")
+    out = Jsonl(Run(name).dir / "ranks.jsonl")
+    for u, need in units.items():
+        rows = compute(u, lambda texts: np.ones((len(texts), 2)))
+        assert {e1.row_key(r) for r in rows} == need and len(rows) == 4
+        out.write(*rows)
+    analyze.exp1(common.RUN / name)
+    assert "hit@1" in (common.RUN / name / "summary.csv").read_text()
+    last["history_regex"] = []
+    raises(Fatal, lambda: memorycode.oracle(d, {i["id"]: i for i in topics["instructions"]}))
+
+
 if __name__ == "__main__":
     for name, fn in list(globals().items()):
         if name.startswith("test_"):

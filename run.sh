@@ -3,7 +3,7 @@
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")"
 die() { echo "error: $*" >&2; exit 1; }
-usage() { echo "usage: ./run.sh build|test|check|judge-check|setup|exp1|exp2-slm|exp1-mpt|exp2-slm-mpt|analyze|status|logs <name>|stop <name|all>"; exit 1; }
+usage() { echo "usage: ./run.sh build|test|check|judge-check|setup|exp1|exp2-slm|exp1-mpt|exp2-slm-mpt|exp1-memorycode|analyze|status|logs <name>|stop <name|all>"; exit 1; }
 
 cmd=${1:-}; [ -n "$cmd" ] || usage
 ENV_FILE=${ENV_FILE:-.env}
@@ -77,12 +77,17 @@ judge-check)
     base_args 2 ""
     docker run --rm --name "$PREFIX$cmd" "${args[@]}" -e RESULT_DIR=/tmp/r --entrypoint python "$IMAGE" exp2_oracle_context.py judge-check ;;
 setup)
-    start setup 2 "" sh -c "python fetch_data.py && python prepare_mpt.py && python download_models.py" ;;
+    start setup 2 "" sh -c "python fetch_data.py && python prepare_mpt.py && python fetch_memorycode.py && python download_models.py" ;;
 exp1 | exp1-mpt)
     if [ "$cmd" = exp1 ]; then gpus=$EXP1_GPUS cpus=$EXP1_CPUS data=(); else gpus=$EXP1_MPT_GPUS cpus=$EXP1_MPT_CPUS data=(mpt); fi
     check_gpus "GPUS of $cmd" "$gpus"
     [[ $gpus != *,* ]] || die "$cmd uses one GPU, but it is set to '$gpus'"
     start "$cmd" "$cpus" "$gpus" python exp1_oracle_retrieval.py ${data[@]+"${data[@]}"} ;;
+exp1-memorycode)
+    gpus=${EXP1_MEMORYCODE_GPUS:-$EXP1_GPUS}  # defaults: an older .env keeps working
+    check_gpus "GPUS of $cmd" "$gpus"
+    [[ $gpus != *,* ]] || die "$cmd uses one GPU, but it is set to '$gpus'"
+    start "$cmd" "${EXP1_MEMORYCODE_CPUS:-2}" "$gpus" python exp1_oracle_retrieval.py memorycode ;;
 exp2-slm | exp2-slm-mpt)
     if [ "$cmd" = exp2-slm ]; then
         gpus=$EXP2_SLM_GPUS cpus=$EXP2_SLM_CPUS data=()
@@ -106,7 +111,7 @@ status)
 logs) tail -n 50 -f "$LOGS/${2:?name}.log" ;;
 stop)
     if [ "${2:?name}" = all ]; then  # only the containers of this project, not every sungjin_* one
-        for n in setup exp1 exp1-mpt exp2-slm exp2-slm-mpt; do
+        for n in setup exp1 exp1-mpt exp1-memorycode exp2-slm exp2-slm-mpt; do
             [ -z "$(docker ps -q -f "name=^$PREFIX$n\$")" ] || docker stop "$PREFIX$n"
         done
     else docker stop "$PREFIX$2"; fi ;;
