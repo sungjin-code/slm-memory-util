@@ -218,7 +218,7 @@ def test_memorycode():
     topics = dict(instructions=[dict(id=0, regex=[["function", "^a_"], ["function", "^b_"]]),
                                 dict(id=1, regex=[["class", "^C"]])])
     last = dict(text="s2 noise", history_regex=[["function", "^b_"], ["class", "^C"]], history_eval_query=["q0", "q1"])
-    d = dict(instructions=[[[0, 0]], [[1, 0]], [[0, 1]], [-1]],
+    d = dict(context=dict(mentee="Me", mentor="Mo", company="Co"), instructions=[[[0, 0]], [[1, 0]], [[0, 1]], [-1]],
              sessions=[dict(text="s0 old"), dict(text="s1"), dict(text="s2"), last])
     (memorycode.DIR / "dataset").mkdir(parents=True)
     common.write_json(memorycode.DIR / "topics.json", topics)
@@ -234,6 +234,25 @@ def test_memorycode():
         out.write(*rows)
     analyze.exp1(common.RUN / name)
     assert "hit@1" in (common.RUN / name / "summary.csv").read_text()
+    # exp 2: long dialogues are not run, so make this one short
+    (memorycode.DIR / "dataset" / "dialogue_211.json").unlink()
+    common.write_json(memorycode.DIR / "dataset" / "dialogue_1.json", d)
+    os.environ["DATASET"] = "memorycode"
+    jobs = e2.dataset_jobs()
+    prompt = jobs.messages(jobs.keys[0])[1]["content"]
+    assert len(jobs.keys) == 2 and "s1" in prompt and "s2" in prompt and "s0 old" not in prompt
+    rules = [["function", "^b_"], ["class", "^C"], ["function argument", "^e_"]]
+    s = memorycode.score("```python\ndef b_f(e_x, y):\n    pass\n```", rules)
+    assert (s["score"], s["rule_scores"]) == (1.0, [1.0, None, 1.0])  # no class: not counted; first argument only
+    assert memorycode.score("def (", rules)["syntax_error"] and memorycode.score("", rules)["score"] == 0
+    run_dir = common.RUN / e2.run_name("q/slm-x")
+    Jsonl(run_dir / "gen" / "gpu0.jsonl").write(
+        e2.as_row(jobs.keys[0], response="def b_f():\n    pass", finish_reason="stop"),
+        e2.as_row(jobs.keys[1], response="def a_f():\n    pass", finish_reason="stop"))
+    analyze.exp2_memorycode(run_dir)
+    head, total = [l.split(",") for l in (run_dir / "metrics.csv").read_text().splitlines()[:2]]
+    assert float(total[head.index("score")]) == 0.5
+    os.environ["DATASET"] = "knowact"
     last["history_regex"] = []
     raises(Fatal, lambda: memorycode.oracle(d, {i["id"]: i for i in topics["instructions"]}))
 

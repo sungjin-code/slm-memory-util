@@ -8,6 +8,7 @@ import json
 
 import numpy as np
 
+import memorycode
 import mpt
 from common import EXPR, RUN, entry, load_tests, log, read_jsonl
 
@@ -158,6 +159,48 @@ def exp2_mpt(d):
                 f"EXP-F1={s['exp_f1']:.3f} parse_fail={s['parse_fail']:.3f}")
 
 
+def exp2_memorycode(d):
+    data = {x["id"]: x for x in memorycode.load()}
+    gens = {(r["test_id"], r["cond"], r["task"]): r for p in sorted((d / "gen").glob("*.jsonl"))
+            for r in read_jsonl(p) if r["test_id"].split("-")[0] in data}
+    items = []
+    for (i, cond, _), g in gens.items():
+        x = data[i.split("-")[0]]
+        s = memorycode.score(g["response"], x["rules"])
+        counted = sum(v is not None for v in s["rule_scores"])
+        items.append(dict(test_id=i, condition=cond, dialogue=x["id"], n_sessions=len(x["sessions"]),
+                          instructions="updated" if x["updated"] else "not_updated", n_oracle=len(x["oracle"]),
+                          score=s["score"], n_rules=len(x["rules"]), n_counted=counted, syntax_error=s["syntax_error"],
+                          empty=not g["response"].strip(), rule_scores=json.dumps(s["rule_scores"])))
+    out = []
+    for u in ("all", "not_updated", "updated"):
+        rows = [r for r in items if u in ("all", r["instructions"])]
+        if not rows:
+            continue
+        scored = [r for r in rows if r["score"] is not None]  # queries to which no rule applies are left out
+        who = [r["dialogue"] for r in scored]
+        s = dict(condition="oracle", instructions=u, n=len(rows), n_scored=len(scored))
+        put(s, "score", ratio(who, [r["score"] for r in scored]))
+        put(s, "all_rules", ratio(who, [r["score"] == 1 for r in scored]))
+        # the official aggregate: mean per dialogue, then per history length, then over the lengths
+        by_dialogue = {}
+        for r in scored:
+            by_dialogue.setdefault((r["n_sessions"], r["dialogue"]), []).append(r["score"])
+        by_length = {}
+        for (length, _), v in by_dialogue.items():
+            by_length.setdefault(length, []).append(np.mean(v))
+        s["official_score"] = float(np.mean([np.mean(v) for v in by_length.values()])) if by_length else None
+        s["syntax_error"], s["empty"] = (float(np.mean([r[k] for r in rows])) for k in ("syntax_error", "empty"))
+        s["rules_counted"] = sum(r["n_counted"] for r in rows) / sum(r["n_rules"] for r in rows)
+        out.append(s)
+    save(d / "metrics.csv", out)
+    save(d / "items.csv", items)
+    gen_stats(d, gens, ["oracle"], ("code",))
+    for s in out:
+        log(f"{s['condition']:7} {s['instructions']:12} n={s['n']} score={s['score']:.3f} "
+            f"all_rules={s['all_rules']:.3f} official={s['official_score']:.3f}")
+
+
 def exp2(d):
     tests = {t["test_id"]: t for t in load_tests()}
     key = lambda r: (r["test_id"], r["cond"], r["task"])
@@ -199,7 +242,8 @@ def main():
         if (d / "ranks.jsonl").exists():
             exp1(d)
         elif (d / "gen").exists():
-            (exp2_mpt if d.name.startswith("exp2_mpt_") else exp2)(d)
+            (exp2_mpt if d.name.startswith("exp2_mpt_") else
+             exp2_memorycode if d.name.startswith("exp2_memorycode_") else exp2)(d)
 
 
 if __name__ == "__main__":

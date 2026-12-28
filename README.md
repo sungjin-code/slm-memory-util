@@ -224,6 +224,18 @@ bash run.sh exp1-memorycode    # 결과: results/<RUN_NAME>/exp1_memorycode/
 - **oracle 세션:** 각 코딩 지시의 최신 버전이 나온 세션. 데이터에 oracle 필드가 없어 `instructions`에서 계산하며, 채점 정답(`history_regex`)과 다르면 중단합니다. 쿼리별이 아니라 대화별이라, 필요한 세션의 상한입니다.
 - **지표:** `exp1-mpt`와 같습니다. `history`는 short(ID 210 이하) / long, `instructions`는 지시 갱신 여부입니다. 토큰 수는 글자 수/4 추정입니다.
 
+### oracle 컨텍스트 실험 (short)
+
+```bash
+bash run.sh build
+bash run.sh exp2-slm-memorycode    # 결과: results/<RUN_NAME>/exp2_memorycode_<모델>/
+```
+
+- **대상:** short 대화(ID 210 이하) 210개, 코딩 쿼리 737개. GPU 1대(`EXP2_SLM_MEMORYCODE_GPUS`)를 씁니다. **API와 judge는 쓰지 않습니다.**
+- **설정:** 모델, 생성 파라미터, seed는 `exp2-slm`과 같습니다. 프롬프트는 공식 history 프롬프트이고, 히스토리 대신 oracle 세션만 넣습니다. zero 기준선은 없습니다.
+- **채점:** 공식 정규식 규칙(`memorycode_objects.py`는 공식 파일 복사본, Apache-2.0). `score`는 적용되는 규칙 중 지킨 비율, `all_rules`는 모두 지킨 비율, `official_score`는 공식 스크립트의 집계 방식입니다. 적용되는 규칙이 없는 쿼리는 빠집니다.
+- **공식과 다른 점:** 빈 응답(thinking이 잘린 경우 포함)은 0점입니다. 공식 스크립트는 대부분의 규칙을 제외합니다.
+
 ## 9. API 호출량
 
 `exp2-slm`은 생성은 로컬 GPU에서 하고, 판정에만 OpenAI API(gpt-5.1, flex)를 6,000회 씁니다. 재시도분은 별도이며 실제 토큰 수는 `judge.jsonl`에 기록됩니다.

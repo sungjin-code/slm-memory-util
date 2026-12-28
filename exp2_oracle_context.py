@@ -3,6 +3,10 @@
 Usage: exp2_oracle_context.py {gpt|slm}     (slm-worker is internal: one process per GPU)
        exp2_oracle_context.py slm mpt       MPT: oracle sessions in context, one tool call per instance,
                                             scored deterministically (no judge); results in exp2_mpt_<model>/
+       exp2_oracle_context.py slm memorycode
+                                            MemoryCode, short-history dialogues only: oracle sessions in context, one
+                                            answer per coding query, scored by the official regex rules (no judge);
+                                            results in exp2_memorycode_<model>/
 
 Conditions: explicit / incidental / inferential. The oracle chunk (the one carrying the target preference) is
             prepended as chat history, then the Know question / Act scenario. No zero-memory baseline is run.
@@ -16,6 +20,7 @@ import hashlib, json, os, re, subprocess, sys, tempfile, threading, time, zlib
 from pathlib import Path
 
 import analyze
+import memorycode
 import mpt
 from common import (EXIT_FATAL, EXPR, MAX_PASSES, Fatal, Incomplete, Jsonl, Run, backoff, device, entry, load_chunks,
                     load_tests, log, model_path, now, read_json, read_jsonl, run_pool)
@@ -182,12 +187,26 @@ class MPTJobs:
         return mpt.messages(self.data, self.insts[key[0]], key[1])
 
 
+class MemoryCodeJobs:
+    """Short-history dialogues only; the key is (dialogue-query, "oracle", "code")."""
+
+    def __init__(self):
+        self.queries = {f"{d['id']}-{n}": (d, n) for d in memorycode.load() if d["history"] == "short"
+                        for n in range(len(d["queries"]))}
+        self.keys = [(i, "oracle", "code") for i in self.queries]
+
+    def messages(self, key):
+        return memorycode.messages(*self.queries[key[0]])
+
+
 def dataset_jobs():
-    return MPTJobs() if os.environ.get("DATASET") == "mpt" else Jobs(load_tests())
+    dataset = os.environ.get("DATASET")
+    return MPTJobs() if dataset == "mpt" else MemoryCodeJobs() if dataset == "memorycode" else Jobs(load_tests())
 
 
 def run_name(model):
-    return ("exp2_mpt_" if os.environ.get("DATASET") == "mpt" else "exp2_") + model.split("/")[-1]
+    prefix = {"mpt": "exp2_mpt_", "memorycode": "exp2_memorycode_"}.get(os.environ.get("DATASET"), "exp2_")
+    return prefix + model.split("/")[-1]
 
 
 def key_of(r):
@@ -324,7 +343,7 @@ def supervise(run, pending, total, gen_dir, gpus, spawn=spawn_worker, poll=30):
 
 def main(backbone, dataset="knowact"):
     os.environ["DATASET"] = dataset  # inherited by the GPU workers
-    is_mpt = dataset == "mpt"
+    is_mpt, is_code = dataset == "mpt", dataset == "memorycode"
     model = GPT if backbone == "gpt" else SLM
     run = Run(run_name(model))
     jobs = dataset_jobs()
@@ -332,7 +351,7 @@ def main(backbone, dataset="knowact"):
         client()
         params = dict(max_completion_tokens=MAX_TOKENS, service_tier="flex")
     else:
-        if not is_mpt and not os.environ.get("OPENAI_API_KEY"):
+        if not (is_mpt or is_code) and not os.environ.get("OPENAI_API_KEY"):
             log("WARNING: OPENAI_API_KEY is empty. Generation will run, but judging needs the key.")
         g = read_json(Path(model_path(SLM)) / "generation_config.json")
         params = dict(max_new_tokens=MAX_NEW_TOKENS, enable_thinking=True, seed=SEED,
@@ -340,6 +359,9 @@ def main(backbone, dataset="knowact"):
     if is_mpt:
         run.check_config(dict(model=model, generation=params, dataset="mpt", include_calls=mpt.INCLUDE_CALLS,
                               prompts=hashlib.sha256((mpt.SYSTEM + mpt.USER_TMPL).encode()).hexdigest()[:16]))
+    elif is_code:
+        run.check_config(dict(model=model, generation=params, dataset="memorycode", split="short",
+                              prompts=hashlib.sha256((memorycode.SYSTEM + memorycode.USER).encode()).hexdigest()[:16]))
     else:
         run.check_config(dict(model=model, generation=params, judge_model=JUDGE, judge_params=JUDGE_PARAMS,
                               prompts=hashlib.sha256((SYSTEM_PROMPT + KNOW_JUDGE + ACT_JUDGE).encode()).hexdigest()[:16]))
@@ -361,8 +383,8 @@ def main(backbone, dataset="knowact"):
     else:
         left = supervise(run, gen_pending, len(jobs.keys), gen_dir, os.environ["GPU_IDS"].split(","))
 
-    if is_mpt:  # deterministic scoring, no judge
-        analyze.exp2_mpt(run.dir)
+    if is_mpt or is_code:  # deterministic scoring, no judge
+        (analyze.exp2_mpt if is_mpt else analyze.exp2_memorycode)(run.dir)
         run.status("incomplete" if left else "finished", len(jobs.keys) - len(gen_pending()), len(jobs.keys))
         if left:
             raise Incomplete(f"{left} items failed, see {run.dir / 'errors.jsonl'}")
@@ -404,6 +426,6 @@ if __name__ == "__main__":
         entry(lambda: slm_worker(*sys.argv[2:]))
     if sys.argv[1:] == ["judge-check"]:
         entry(judge_check)
-    if sys.argv[1:] not in (["gpt"], ["slm"], ["slm", "mpt"]):
-        sys.exit("usage: exp2_oracle_context.py {gpt|slm} | slm mpt")
+    if sys.argv[1:] not in (["gpt"], ["slm"], ["slm", "mpt"], ["slm", "memorycode"]):
+        sys.exit("usage: exp2_oracle_context.py {gpt|slm} | slm {mpt|memorycode}")
     entry(lambda: main(*sys.argv[1:]))
