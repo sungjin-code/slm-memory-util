@@ -226,15 +226,20 @@ bash run.sh exp1-memorycode    # 결과: results/<RUN_NAME>/exp1_memorycode/
 
 ### oracle 컨텍스트 실험 (short)
 
+**oracle은 각 코딩 지시의 최신 버전 문장입니다.** 조건 2개를 돌립니다.
+
+- `instruction`: 최신 지시 문장만 넣습니다(대화 없음). 사용자 프롬프트는 공식 instruction 설정의 것에 지시를 `, `로 이어 붙입니다.
+- `session`: 그 지시가 나온 세션 전체를 넣습니다(잡담과 filler 포함). 두 조건의 차이가 세션 속 잡음의 영향입니다.
+
 ```bash
 bash run.sh build
 bash run.sh exp2-slm-memorycode    # 결과: results/<RUN_NAME>/exp2_memorycode_<모델>/
 ```
 
-- **대상:** short 대화(ID 210 이하) 210개, 코딩 쿼리 737개. GPU 1대(`EXP2_SLM_MEMORYCODE_GPUS`)를 씁니다. **API와 judge는 쓰지 않습니다.**
-- **설정:** 모델, 생성 파라미터, seed는 `exp2-slm`과 같습니다. 프롬프트는 공식 history 프롬프트이고, 히스토리 대신 oracle 세션만 넣습니다. zero 기준선은 없습니다.
+- **대상:** short 대화(ID 210 이하) 210개, 코딩 쿼리 737개 × 조건 2 = 생성 1,474건. GPU 1대(`EXP2_SLM_MEMORYCODE_GPUS`)를 씁니다. **API와 judge는 쓰지 않습니다.**
+- **설정:** 모델, 생성 파라미터, seed는 `exp2-slm`과 같습니다. `session`의 프롬프트는 공식 history 프롬프트이고, 히스토리 대신 oracle 세션만 넣습니다. zero 기준선은 없습니다.
 - **채점:** 공식 정규식 규칙(`memorycode_objects.py`는 공식 파일 복사본, Apache-2.0). `score`는 적용되는 규칙 중 지킨 비율, `all_rules`는 모두 지킨 비율, `official_score`는 공식 스크립트의 집계 방식입니다. 적용되는 규칙이 없는 쿼리는 빠집니다.
-- **공식과 다른 점:** 빈 응답(thinking이 잘린 경우 포함)은 0점입니다. 공식 스크립트는 대부분의 규칙을 제외합니다.
+- **공식과 다른 점:** `instruction`은 공식처럼 지시 1개씩이 아니라 대화의 최신 지시 전부를 한 번에 넣고, system 프롬프트는 `session`과 같은 것을 씁니다. 빈 응답(thinking이 잘린 경우 포함)은 0점입니다. 공식 스크립트는 대부분의 규칙을 제외합니다.
 
 ## 9. API 호출량
 

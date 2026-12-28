@@ -215,8 +215,8 @@ def test_mpt():
 
 def test_memorycode():
     import memorycode
-    topics = dict(instructions=[dict(id=0, regex=[["function", "^a_"], ["function", "^b_"]]),
-                                dict(id=1, regex=[["class", "^C"]])])
+    topics = dict(instructions=[dict(id=0, text=["use a_", "use b_"], regex=[["function", "^a_"], ["function", "^b_"]]),
+                                dict(id=1, text=["use C"], regex=[["class", "^C"]])])
     last = dict(text="s2 noise", history_regex=[["function", "^b_"], ["class", "^C"]], history_eval_query=["q0", "q1"])
     d = dict(context=dict(mentee="Me", mentor="Mo", company="Co"), instructions=[[[0, 0]], [[1, 0]], [[0, 1]], [-1]],
              sessions=[dict(text="s0 old"), dict(text="s1"), dict(text="s2"), last])
@@ -239,8 +239,10 @@ def test_memorycode():
     common.write_json(memorycode.DIR / "dataset" / "dialogue_1.json", d)
     os.environ["DATASET"] = "memorycode"
     jobs = e2.dataset_jobs()
-    prompt = jobs.messages(jobs.keys[0])[1]["content"]
-    assert len(jobs.keys) == 2 and "s1" in prompt and "s2" in prompt and "s0 old" not in prompt
+    assert [k[:2] for k in jobs.keys] == [(q, c) for q in ("1-0", "1-1") for c in memorycode.CONDS]
+    only, session = (jobs.messages(k)[1]["content"] for k in jobs.keys[:2])
+    assert "s1" in session and "s2" in session and "s0 old" not in session
+    assert "use C, use b_." in only and "use a_" not in only and "s1" not in only  # latest versions, no dialogue
     rules = [["function", "^b_"], ["class", "^C"], ["function argument", "^e_"]]
     s = memorycode.score("```python\ndef b_f(e_x, y):\n    pass\n```", rules)
     assert (s["score"], s["rule_scores"]) == (1.0, [1.0, None, 1.0])  # no class: not counted; first argument only
@@ -248,7 +250,7 @@ def test_memorycode():
     run_dir = common.RUN / e2.run_name("q/slm-x")
     Jsonl(run_dir / "gen" / "gpu0.jsonl").write(
         e2.as_row(jobs.keys[0], response="def b_f():\n    pass", finish_reason="stop"),
-        e2.as_row(jobs.keys[1], response="def a_f():\n    pass", finish_reason="stop"))
+        e2.as_row(jobs.keys[2], response="def a_f():\n    pass", finish_reason="stop"))
     analyze.exp2_memorycode(run_dir)
     head, total = [l.split(",") for l in (run_dir / "metrics.csv").read_text().splitlines()[:2]]
     assert float(total[head.index("score")]) == 0.5

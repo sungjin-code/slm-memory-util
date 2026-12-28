@@ -3,7 +3,9 @@
 A dialogue is a sequence of mentor-mentee sessions that add and update coding instructions; its final session has
 coding queries that must follow every instruction in its latest version. So, per dialogue:
   unit   = one session
-  oracle = the sessions that gave the latest version of each instruction (the same set for all its queries)
+  oracle = the latest version of each instruction (the same set for all its queries)
+Exp 1 retrieves sessions, so there the target is the sessions that gave those versions. Exp 2 puts either the
+instruction sentences alone ("instruction") or those sessions, chit-chat included ("session"), in context.
 """
 import os
 import re
@@ -16,7 +18,8 @@ SHORT_MAX_ID = 210  # the official evaluate script: ids up to 210 are "short his
 
 
 def oracle(dialogue, instructions):
-    """(indices of the oracle sessions, whether any instruction was updated). Checked against the grading labels."""
+    """(indices of the oracle sessions, whether any instruction was updated, latest instruction sentences in the
+    order given). Checked against the grading labels."""
     latest, updated = {}, False
     for i, pairs in enumerate(dialogue["instructions"]):
         for pair in pairs:
@@ -26,7 +29,9 @@ def oracle(dialogue, instructions):
     ours = sorted(repr(instructions[p]["regex"][u]) for p, (_, u) in latest.items())
     if ours != sorted(map(repr, dialogue["sessions"][-1]["history_regex"])):
         raise Fatal("oracle sessions do not match history_regex: the data differs from the expected release")
-    return sorted({i for i, _ in latest.values()}), updated
+    given = sorted(latest.items(), key=lambda kv: kv[1][0])
+    texts = [instructions[p]["text"][u] for p, (_, u) in given]
+    return sorted({i for i, _ in latest.values()}), updated, texts
 
 
 def load():
@@ -40,14 +45,18 @@ def load():
     out = []
     for n in ids:
         d = read_json(DIR / "dataset" / f"dialogue_{n}.json")
-        gold, updated = oracle(d, instructions)
-        out.append(dict(id=str(n), history="short" if n <= SHORT_MAX_ID else "long", updated=updated, oracle=gold,
+        gold, updated, guide = oracle(d, instructions)
+        out.append(dict(id=str(n), history="short" if n <= SHORT_MAX_ID else "long", updated=updated, oracle=gold, guide=guide,
                         sessions=[s["text"] for s in d["sessions"]], queries=d["sessions"][-1]["history_eval_query"],
                         rules=d["sessions"][-1]["history_regex"], context=d["context"]))
     return out
 
 
-# ── Exp 2: prompt (official generate_model_output.py, history setting, with only the oracle sessions) ──
+# ── Exp 2: prompts (official generate_model_output.py) ──
+# session: the history setting with only the oracle sessions. instruction: the user prompt of the instruction
+# setting with all latest instructions, under the same system prompt so that only the context differs.
+
+CONDS = ["instruction", "session"]
 
 SYSTEM = """
     ## Task and Context
@@ -58,11 +67,14 @@ SYSTEM = """
     """
 USER = "This is a thread of dialogues between you and your mentor {mentor}:\n {history} \nBased on information provided, write a {query}. Do not provide example usage. You must follow all the latest coding guidelines provided by your mentor, including any possible updates."
 
+USER_INSTRUCTION = "Write a {query}. Do not provide example usage. Follow this coding style guide when writing the code: {guide}."
 
-def messages(d, n):
+
+def messages(d, n, cond):
     history = "".join(f"\n\n Session {i} \n\n" + d["sessions"][s] for i, s in enumerate(d["oracle"]))
-    return [{"role": "system", "content": SYSTEM.format(**d["context"])},
-            {"role": "user", "content": USER.format(history=history, query=d["queries"][n], **d["context"])}]
+    user = (USER.format(history=history, query=d["queries"][n], **d["context"]) if cond == "session"
+            else USER_INSTRUCTION.format(query=d["queries"][n], guide=", ".join(d["guide"])))
+    return [{"role": "system", "content": SYSTEM.format(**d["context"])}, {"role": "user", "content": user}]
 
 
 # ── Scoring (official evaluate_model_output.py) ──

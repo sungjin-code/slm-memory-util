@@ -173,13 +173,13 @@ def exp2_memorycode(d):
                           score=s["score"], n_rules=len(x["rules"]), n_counted=counted, syntax_error=s["syntax_error"],
                           empty=not g["response"].strip(), rule_scores=json.dumps(s["rule_scores"])))
     out = []
-    for u in ("all", "not_updated", "updated"):
-        rows = [r for r in items if u in ("all", r["instructions"])]
+    for c, u in ((c, u) for c in memorycode.CONDS for u in ("all", "not_updated", "updated")):
+        rows = [r for r in items if r["condition"] == c and u in ("all", r["instructions"])]
         if not rows:
             continue
         scored = [r for r in rows if r["score"] is not None]  # queries to which no rule applies are left out
         who = [r["dialogue"] for r in scored]
-        s = dict(condition="oracle", instructions=u, n=len(rows), n_scored=len(scored))
+        s = dict(condition=c, instructions=u, n=len(rows), n_scored=len(scored))
         put(s, "score", ratio(who, [r["score"] for r in scored]))
         put(s, "all_rules", ratio(who, [r["score"] == 1 for r in scored]))
         # the official aggregate: mean per dialogue, then per history length, then over the lengths
@@ -195,9 +195,9 @@ def exp2_memorycode(d):
         out.append(s)
     save(d / "metrics.csv", out)
     save(d / "items.csv", items)
-    gen_stats(d, gens, ["oracle"], ("code",))
+    gen_stats(d, gens, memorycode.CONDS, ("code",))
     for s in out:
-        log(f"{s['condition']:7} {s['instructions']:12} n={s['n']} score={s['score']:.3f} "
+        log(f"{s['condition']:11} {s['instructions']:12} n={s['n']} score={s['score']:.3f} "
             f"all_rules={s['all_rules']:.3f} official={s['official_score']:.3f}")
 
 

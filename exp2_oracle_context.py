@@ -4,8 +4,9 @@ Usage: exp2_oracle_context.py {gpt|slm}     (slm-worker is internal: one process
        exp2_oracle_context.py slm mpt       MPT: oracle sessions in context, one tool call per instance,
                                             scored deterministically (no judge); results in exp2_mpt_<model>/
        exp2_oracle_context.py slm memorycode
-                                            MemoryCode, short-history dialogues only: oracle sessions in context, one
-                                            answer per coding query, scored by the official regex rules (no judge);
+                                            MemoryCode, short-history dialogues only: one answer per coding query and
+                                            condition (latest instruction sentences alone / the sessions that
+                                            gave them), scored by the official regex rules (no judge);
                                             results in exp2_memorycode_<model>/
 
 Conditions: explicit / incidental / inferential. The oracle chunk (the one carrying the target preference) is
@@ -188,15 +189,15 @@ class MPTJobs:
 
 
 class MemoryCodeJobs:
-    """Short-history dialogues only; the key is (dialogue-query, "oracle", "code")."""
+    """Short-history dialogues only; the key is (dialogue-query, condition, "code")."""
 
     def __init__(self):
         self.queries = {f"{d['id']}-{n}": (d, n) for d in memorycode.load() if d["history"] == "short"
                         for n in range(len(d["queries"]))}
-        self.keys = [(i, "oracle", "code") for i in self.queries]
+        self.keys = [(i, c, "code") for i in self.queries for c in memorycode.CONDS]
 
     def messages(self, key):
-        return memorycode.messages(*self.queries[key[0]])
+        return memorycode.messages(*self.queries[key[0]], key[1])
 
 
 def dataset_jobs():
@@ -361,7 +362,9 @@ def main(backbone, dataset="knowact"):
                               prompts=hashlib.sha256((mpt.SYSTEM + mpt.USER_TMPL).encode()).hexdigest()[:16]))
     elif is_code:
         run.check_config(dict(model=model, generation=params, dataset="memorycode", split="short",
-                              prompts=hashlib.sha256((memorycode.SYSTEM + memorycode.USER).encode()).hexdigest()[:16]))
+                              conditions=memorycode.CONDS,
+                              prompts=hashlib.sha256((memorycode.SYSTEM + memorycode.USER
+                                                      + memorycode.USER_INSTRUCTION).encode()).hexdigest()[:16]))
     else:
         run.check_config(dict(model=model, generation=params, judge_model=JUDGE, judge_params=JUDGE_PARAMS,
                               prompts=hashlib.sha256((SYSTEM_PROMPT + KNOW_JUDGE + ACT_JUDGE).encode()).hexdigest()[:16]))
