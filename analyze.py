@@ -10,7 +10,7 @@ import numpy as np
 
 import memorycode
 import mpt
-from common import EXPR, RUN, entry, load_tests, log, read_jsonl
+from common import EXPR, RUN, entry, load_tests, log, read_json, read_jsonl
 
 KS = [1, 3, 5, 10, 20]
 COVER = [0.5, 0.8, 0.9, 0.95, 1.0]
@@ -237,13 +237,62 @@ def exp2(d):
                 f"MUR={f3(s.get('memory_utilization'))} prior_guess={f3(s.get('prior_guess'))}")
 
 
+METHODS = ["exp2", "hint", "recall", "extract", "gold"]  # exp2: the earlier run without any help
+DIFFS = [("hint", "exp2"), ("recall", "hint"), ("extract", "hint"), ("gold", "hint"), ("extract", "recall"), ("gold", "extract")]
+
+
+def exp3(d):
+    """Act pass rate of each method, and paired differences on the same tests. The no-help baseline is read from the
+    exp2 run beside it, if that one used the same model, generation settings and judge."""
+    tests = {t["test_id"]: t for t in load_tests()}
+    score = {(r["test_id"], r["cond"], r["task"]): r["score"] == "pass" for r in read_jsonl(d / "judge.jsonl")}
+    base = d.with_name(d.name.replace("exp3_act_", "exp2_"))
+    if (base / "config.json").exists():
+        a, b = (read_json(x / "config.json")["settings"] for x in (d, base))
+        if all(a[k] == b[k] for k in ("model", "generation", "judge_model", "judge_params")):
+            score.update({(r["test_id"], r["cond"], "exp2"): r["score"] == "pass"
+                          for r in read_jsonl(base / "judge.jsonl") if r["task"] == "act"})
+        else:
+            log(f"{base.name} used other settings: no baseline")
+    items = [dict(test_id=i, persona=t["persona_id"], preference_type=t["preference_type"], expression=c,
+                  **{m: score[i, c, m] for m in METHODS if (i, c, m) in score}) for i, t in tests.items() for c in EXPR]
+    metrics, diffs = [], []
+    for e, p, part in slices(items):
+        for m in METHODS:
+            rows = [r for r in part if m in r]
+            if rows:
+                s = dict(condition=e, preference_type=p, method=m, n=len(rows))
+                put(s, "act", ratio([r["persona"] for r in rows], [r[m] for r in rows]))
+                metrics.append(s)
+        for a, b in DIFFS:
+            rows = [r for r in part if a in r and b in r]
+            if rows:
+                s = dict(condition=e, preference_type=p, method=a, versus=b, n=len(rows))
+                put(s, "diff", ratio([r["persona"] for r in rows], [r[a] - r[b] for r in rows]))
+                s["gained"], s["lost"] = sum(r[a] > r[b] for r in rows), sum(r[a] < r[b] for r in rows)
+                diffs.append(s)
+    save(d / "metrics.csv", metrics)
+    save(d / "differences.csv", diffs)
+    save(d / "items.csv", items)
+    gens = {(r["test_id"], r["cond"], r["task"]): r for p in sorted((d / "gen").glob("*.jsonl")) for r in read_jsonl(p)
+            if r["test_id"] in tests}
+    gen_stats(d, gens, EXPR, ("recall_note", "extract_note", *METHODS))
+    for s in metrics:
+        if s["preference_type"] == "all":
+            log(f"{s['condition']:12} {s['method']:8} n={s['n']} act={s['act']:.3f} [{s['act_lo']:.3f}, {s['act_hi']:.3f}]")
+    for s in diffs:
+        if s["preference_type"] == "all":
+            log(f"{s['condition']:12} {s['method']:8} - {s['versus']:8} {s['diff']:+.3f} [{s['diff_lo']:+.3f}, {s['diff_hi']:+.3f}]")
+
+
 def main():
     for d in sorted(RUN.glob("*")):
         if (d / "ranks.jsonl").exists():
             exp1(d)
         elif (d / "gen").exists():
             (exp2_mpt if d.name.startswith("exp2_mpt_") else
-             exp2_memorycode if d.name.startswith("exp2_memorycode_") else exp2)(d)
+             exp2_memorycode if d.name.startswith("exp2_memorycode_") else
+             exp3 if d.name.startswith("exp3_act_") else exp2)(d)
 
 
 if __name__ == "__main__":

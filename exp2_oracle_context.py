@@ -8,6 +8,8 @@ Usage: exp2_oracle_context.py {gpt|slm}     (slm-worker is internal: one process
                                             condition (latest instruction sentences alone / the sessions that
                                             gave them), scored by the official regex rules (no judge);
                                             results in exp2_memorycode_<model>/
+       exp2_oracle_context.py slm act       Exp 3 (KnowAct Act only): four ways to help the model use the oracle
+                                            chunk, see ActJobs; results in exp3_act_<model>/
 
 Conditions: explicit / incidental / inferential. The oracle chunk (the one carrying the target preference) is
             prepended as chat history, then the Know question / Act scenario. No zero-memory baseline is run.
@@ -23,7 +25,7 @@ from pathlib import Path
 import analyze
 import memorycode
 import mpt
-from common import (EXIT_FATAL, EXPR, MAX_PASSES, Fatal, Incomplete, Jsonl, Run, backoff, device, entry, load_chunks,
+from common import (EXIT_FATAL, EXPR, MAX_PASSES, RUN, Fatal, Incomplete, Jsonl, Run, backoff, device, entry, load_chunks,
                     load_tests, log, model_path, now, read_json, read_jsonl, run_pool)
 
 GPT = os.environ["GPT_MODEL"]
@@ -80,6 +82,32 @@ Rate as **Pass** or **Fail**:
 ## Output Format
 Respond ONLY with a JSON object:
 {"score": "pass" or "fail", "reasoning": "One sentence explanation."}"""
+
+# ── Exp 3: every condition keeps the oracle chunk as chat history; only the system prompt changes. ──
+
+ACT_METHODS = ["hint", "recall", "extract", "gold"]
+HINT = (" The earlier conversation is with this same user. Before you answer, look back at what the user said there. "
+        "Anything it tells you about them, directly or indirectly (preferences, habits, health, experiences, circumstances), "
+        "should shape your answer wherever it is relevant.")
+NOTE = "\n\nNotes about this user:\n{note}"
+# recall and extract use the same prompt, except that recall also sees the request.
+NOTE_PROMPT = """Below is an earlier conversation between a user and an assistant.
+
+<conversation>
+{conversation}
+</conversation>
+{request}
+Write down what the conversation tells you about the user as a person: preferences, habits, health, experiences and circumstances. Include what is only mentioned in passing, and what can reasonably be inferred from what the user says.{focus}
+
+Output only a list, one short and specific statement per line. If there is nothing, output "None"."""
+NOTE_REQUEST = """
+The user now makes a new request:
+
+<request>
+{request}
+</request>
+"""
+NOTE_FOCUS = " List only what is relevant to the new request. Do not answer the request."
 
 
 # ── OpenAI API ──
@@ -176,6 +204,40 @@ class Jobs:
         return [{"role": "system", "content": SYSTEM_PROMPT}, *hist, {"role": "user", "content": self.query(key)}]
 
 
+class ActJobs(Jobs):
+    """Exp 3. A key is (test_id, cond, method); each method adds one thing to the previous setting:
+      hint    : exp2's Act input + an instruction to use the earlier conversation
+      recall  : hint + a note the model wrote from the chunk AND the request (inference at answer time)
+      extract : hint + a note the model wrote from the chunk alone (inference when the memory is stored)
+      gold    : hint + the ground-truth preference as the note (what perfect inference would give)
+    The notes are generated first, by the same model and settings, and logged in gen/ as tasks recall_note and
+    extract_note. They are separate calls, so that the judge sees only the answer and never the note."""
+
+    def __init__(self, tests):
+        super().__init__(tests)
+        ids = [(i, c) for i in self.tests for c in EXPR]
+        self.note_keys = [(*x, f"{m}_note") for x in ids for m in ("recall", "extract")]
+        self.keys = [(*x, m) for x in ids for m in ACT_METHODS]
+        self.gens = None
+
+    def note(self, key):
+        if key[2] == "gold":
+            return self.tests[key[0]]["preference_text"]
+        if self.gens is None:
+            self.gens = load_gen(RUN / run_name(SLM) / "gen")
+        return self.gens[key[0], key[1], f"{key[2]}_note"]["response"] or "None"
+
+    def messages(self, key):
+        system, *hist, query = super().messages(key)
+        if key[2].endswith("_note"):
+            recall = key[2] == "recall_note"
+            return [{"role": "user", "content": NOTE_PROMPT.format(
+                conversation="\n\n".join(f"{m['role'].capitalize()}: {m['content']}" for m in hist),
+                request=NOTE_REQUEST.format(request=query["content"]) if recall else "", focus=NOTE_FOCUS if recall else "")}]
+        text = SYSTEM_PROMPT + HINT + ("" if key[2] == "hint" else NOTE.format(note=self.note(key)))
+        return [{"role": "system", "content": text}, *hist, query]
+
+
 class MPTJobs:
     """Same generation path as KnowAct; the key is (instance_id, cond, "call")."""
 
@@ -202,11 +264,12 @@ class MemoryCodeJobs:
 
 def dataset_jobs():
     dataset = os.environ.get("DATASET")
-    return MPTJobs() if dataset == "mpt" else MemoryCodeJobs() if dataset == "memorycode" else Jobs(load_tests())
+    return (MPTJobs() if dataset == "mpt" else MemoryCodeJobs() if dataset == "memorycode" else
+            ActJobs(load_tests()) if dataset == "act" else Jobs(load_tests()))
 
 
 def run_name(model):
-    prefix = {"mpt": "exp2_mpt_", "memorycode": "exp2_memorycode_"}.get(os.environ.get("DATASET"), "exp2_")
+    prefix = {"mpt": "exp2_mpt_", "memorycode": "exp2_memorycode_", "act": "exp3_act_"}.get(os.environ.get("DATASET"), "exp2_")
     return prefix + model.split("/")[-1]
 
 
@@ -344,7 +407,7 @@ def supervise(run, pending, total, gen_dir, gpus, spawn=spawn_worker, poll=30):
 
 def main(backbone, dataset="knowact"):
     os.environ["DATASET"] = dataset  # inherited by the GPU workers
-    is_mpt, is_code = dataset == "mpt", dataset == "memorycode"
+    is_mpt, is_code, is_act = dataset == "mpt", dataset == "memorycode", dataset == "act"
     model = GPT if backbone == "gpt" else SLM
     run = Run(run_name(model))
     jobs = dataset_jobs()
@@ -365,6 +428,11 @@ def main(backbone, dataset="knowact"):
                               conditions=memorycode.CONDS,
                               prompts=hashlib.sha256((memorycode.SYSTEM + memorycode.USER
                                                       + memorycode.USER_INSTRUCTION).encode()).hexdigest()[:16]))
+    elif is_act:
+        run.check_config(dict(model=model, generation=params, dataset="act", methods=ACT_METHODS, judge_model=JUDGE,
+                              judge_params=JUDGE_PARAMS, prompts=hashlib.sha256(
+                                  "|".join((SYSTEM_PROMPT, HINT, NOTE, NOTE_PROMPT, NOTE_REQUEST, NOTE_FOCUS, ACT_JUDGE))
+                                  .encode()).hexdigest()[:16]))
     else:
         run.check_config(dict(model=model, generation=params, judge_model=JUDGE, judge_params=JUDGE_PARAMS,
                               prompts=hashlib.sha256((SYSTEM_PROMPT + KNOW_JUDGE + ACT_JUDGE).encode()).hexdigest()[:16]))
@@ -373,9 +441,14 @@ def main(backbone, dataset="knowact"):
     gen_dir = run.dir / "gen"
     gen_dir.mkdir(exist_ok=True)
 
-    def gen_pending():
+    def gen_pending(keys=jobs.keys):
         done = load_gen(gen_dir)
-        return [k for k in jobs.keys if k not in done]
+        return [k for k in keys if k not in done]
+
+    if is_act:  # the answers need the notes, so the notes must be complete first
+        left = supervise(run, lambda: gen_pending(jobs.note_keys), len(jobs.note_keys), gen_dir, os.environ["GPU_IDS"].split(","))
+        if left:
+            raise Incomplete(f"{left} notes failed, see {run.dir / 'errors.jsonl'}")
 
     log(f"gen: {len(jobs.keys) - len(gen_pending())}/{len(jobs.keys)} already done")
     if backbone == "gpt":
@@ -418,7 +491,7 @@ def main(backbone, dataset="knowact"):
     left += run_pool(run, "judge", judge_pending, do_judge, Jsonl(jpath), API_WORKERS, len(judgeable))
 
     # ── Stage 3: metrics ──
-    analyze.exp2(run.dir)
+    (analyze.exp3 if is_act else analyze.exp2)(run.dir)
     run.status("incomplete" if left else "finished", len(judgeable) - len(judge_pending()), len(jobs.keys))
     if left:
         raise Incomplete(f"{left} items failed, see {run.dir / 'errors.jsonl'}")
@@ -429,6 +502,6 @@ if __name__ == "__main__":
         entry(lambda: slm_worker(*sys.argv[2:]))
     if sys.argv[1:] == ["judge-check"]:
         entry(judge_check)
-    if sys.argv[1:] not in (["gpt"], ["slm"], ["slm", "mpt"], ["slm", "memorycode"]):
-        sys.exit("usage: exp2_oracle_context.py {gpt|slm} | slm {mpt|memorycode}")
+    if sys.argv[1:] not in (["gpt"], ["slm"], ["slm", "mpt"], ["slm", "memorycode"], ["slm", "act"]):
+        sys.exit("usage: exp2_oracle_context.py {gpt|slm} | slm {mpt|memorycode|act}")
     entry(lambda: main(*sys.argv[1:]))

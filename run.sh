@@ -3,7 +3,7 @@
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")"
 die() { echo "error: $*" >&2; exit 1; }
-usage() { echo "usage: ./run.sh build|test|check|judge-check|setup|exp1|exp2-slm|exp1-mpt|exp2-slm-mpt|exp1-memorycode|exp2-slm-memorycode|analyze|status|logs <name>|stop <name|all>"; exit 1; }
+usage() { echo "usage: ./run.sh build|test|check|judge-check|setup|exp1|exp2-slm|exp1-mpt|exp2-slm-mpt|exp1-memorycode|exp2-slm-memorycode|exp3-slm|analyze|status|logs <name>|stop <name|all>"; exit 1; }
 
 cmd=${1:-}; [ -n "$cmd" ] || usage
 ENV_FILE=${ENV_FILE:-.env}
@@ -95,9 +95,10 @@ exp2-slm-memorycode)
     cpus=${EXP2_SLM_MEMORYCODE_CPUS:-2}
     extra=(-e "WORKER_THREADS=$cpus")
     start "$cmd" "$cpus" "$gpus" python exp2_oracle_context.py slm memorycode ;;
-exp2-slm | exp2-slm-mpt)
-    if [ "$cmd" = exp2-slm ]; then
+exp2-slm | exp2-slm-mpt | exp3-slm)
+    if [ "$cmd" != exp2-slm-mpt ]; then
         gpus=$EXP2_SLM_GPUS cpus=$EXP2_SLM_CPUS data=()
+        [ "$cmd" = exp2-slm ] || { gpus=${EXP3_SLM_GPUS:-$gpus}; cpus=${EXP3_SLM_CPUS:-$cpus}; data=(act); }  # an older .env keeps working
         [ -n "${OPENAI_API_KEY:-}" ] || echo "warning: OPENAI_API_KEY is empty, so judging will stop after generation" >&2
     else
         gpus=$EXP2_SLM_MPT_GPUS cpus=$EXP2_SLM_MPT_CPUS data=(mpt)  # MPT needs no API key
@@ -118,7 +119,7 @@ status)
 logs) tail -n 50 -f "$LOGS/${2:?name}.log" ;;
 stop)
     if [ "${2:?name}" = all ]; then  # only the containers of this project, not every sungjin_* one
-        for n in setup exp1 exp1-mpt exp1-memorycode exp2-slm exp2-slm-mpt exp2-slm-memorycode; do
+        for n in setup exp1 exp1-mpt exp1-memorycode exp2-slm exp2-slm-mpt exp2-slm-memorycode exp3-slm; do
             [ -z "$(docker ps -q -f "name=^$PREFIX$n\$")" ] || docker stop "$PREFIX$n"
         done
     else docker stop "$PREFIX$2"; fi ;;

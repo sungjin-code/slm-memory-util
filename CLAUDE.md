@@ -6,7 +6,7 @@ Experiments on two benchmarks: KnowAct (do memory systems know a user preference
 
 ## Hard requirements
 
-- All code execution goes through Docker.
+- Experiments run through Docker. Report writing the user asks for (analysis scripts, tables, figures from existing results) runs locally.
 - Every file the experiments write goes under `../../data/sungjin/` (relative to the repo root).
 - Experiments must recover from failures on their own, resume after interruption, and log enough to derive further metrics later.
 - Each process has an explicit GPU assignment (devices 0-7) and CPU limit, set in `.env`.
@@ -44,6 +44,7 @@ On a Windows dev machine (Git Bash): `export MSYS_NO_PATHCONV=1`, and use a sepa
 
 - `exp1_oracle_retrieval.py`: per persona x expression type, rank the chunks with BM25 and bge-m3 and record how deep the oracle chunk (the one carrying the target preference) sits. Ties are counted against the oracle (`rank`); `rank_optimistic` is kept alongside.
 - `exp2_oracle_context.py`: generate answers with the oracle chunk as chat history, then judge. No zero-memory baseline is run (the user's choice), for either dataset. The SLM path runs one worker subprocess per GPU, supervised by a parent that redistributes a dead or stalled worker's jobs.
+- Exp 3 (`exp3-slm`, `exp2_oracle_context.py slm act`, class `ActJobs`): Act only, four ways to help the SLM use the oracle chunk (`hint`, `recall`, `extract`, `gold`). Notes for `recall`/`extract` are generated first and must be complete before the answers. `analyze.exp3` reads the no-help baseline from `exp2_<model>/` in the same `RUN_NAME`.
 - MPT: `prepare_mpt.py` downloads the release and builds `processed.json` (with the oracle sessions); `mpt.py` holds the prompt, parser and F1 scoring, ported from the reference code in `mpt-pilot-main/` (git-ignored, not needed at run time). The same two experiment scripts take `mpt` as an argument; MPT uses no judge and no API.
 - `analyze.py`: recomputes all metrics from the logs alone; both experiments call it at the end.
 

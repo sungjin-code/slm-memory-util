@@ -172,6 +172,50 @@ def test_metrics():
     assert len(rows) == 4 * 3 * 2 * 2 and all(r["rank"] == 1 for r in rows if r["retriever"] == "emb-x")
 
 
+def test_act():
+    """Exp 3: notes come first, each method sees only what it should, and a rerun repeats nothing."""
+    run_dir, base = common.RUN / "exp3_act_slm-x", common.RUN / "exp2_slm-x"
+    common.write_json(T / "models" / "slm-x" / "config.json", {}) if (T / "models" / "slm-x").mkdir(parents=True) is None else None
+    common.write_json(T / "models" / "slm-x" / "generation_config.json", dict(temperature=0.6))
+    order, prompts = [], {}
+
+    def fake(run, pending, total, gen_dir, gpus):
+        jobs = e2.dataset_jobs()
+        for k in pending():
+            order.append(k)
+            prompts[k] = "\n".join(m["content"] for m in jobs.messages(k))
+            text = "" if k == ("t_P1_a", "explicit", "extract_note") else f"{k[2]} of {k[0]} {k[1]}"
+            Jsonl(gen_dir / "gpu0.jsonl").write(e2.as_row(k, response=text, finish_reason="stop"))
+        return 0
+    real, e2.supervise, os.environ["GPU_IDS"] = e2.supervise, fake, "0"
+    e2._client = c = FakeClient()
+    try:
+        e2.main("slm", "act")
+        assert len(order) == 4 * 3 * 6 and all(k[2].endswith("_note") for k in order[:24]) and c.n == 4 * 3 * 4
+        p = {m: prompts["t_P2_b", "incidental", m] for m in (*e2.ACT_METHODS, "recall_note", "extract_note")}
+        assert all("about P2_b" in x for x in p.values())  # the chunk is always there
+        assert "plan P2_b" in p["recall_note"] and "plan P2_b" not in p["extract_note"]
+        assert "Notes about" not in p["hint"] and p["gold"].count("P2_b") == p["hint"].count("P2_b") + 1
+        assert all(f"{m}_note of t_P2_b incidental" in p[m] for m in ("recall", "extract"))
+        assert "user:\nNone" in prompts["t_P1_a", "explicit", "extract"]  # an empty note does not break the answer
+        # baseline: used only when the settings match
+        cfg = common.read_json(run_dir / "config.json")
+        base.mkdir()
+        common.write_json(base / "config.json", cfg)
+        Jsonl(base / "judge.jsonl").write(*[e2.as_row((t["test_id"], x, "act"), score="fail") for t in tests for x in common.EXPR])
+        e2.main("slm", "act")
+        assert len(order) == 72 and c.n == 48
+        rows = [l.split(",") for l in (run_dir / "differences.csv").read_text().splitlines()]
+        assert float(next(r for r in rows if r[:4] == ["all", "all", "hint", "exp2"])[rows[0].index("diff")]) == 1
+        cfg["settings"]["judge_model"] = "other"
+        common.write_json(base / "config.json", cfg)
+        analyze.exp3(run_dir)
+        assert "exp2" not in (run_dir / "metrics.csv").read_text()
+    finally:
+        e2.supervise = real
+        os.environ["DATASET"] = "knowact"
+
+
 def test_mpt():
     import mpt, prepare_mpt
     ses = lambda i, call: dict(dialogue_id=i, api_call=[call] if call else [], dialogue=[dict(role="User", message=f"hi {i}")])

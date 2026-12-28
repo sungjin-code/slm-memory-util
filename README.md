@@ -6,6 +6,7 @@
 |---|---|---|---|
 | `exp1` | KnowAct | BM25와 bge-m3가 oracle 청크(선호 단서가 담긴 청크)를 담으려면 몇 개를 가져와야 하는가 | GPU 1대 |
 | `exp2-slm` | KnowAct | oracle 청크를 컨텍스트에 줬을 때 Qwen3-1.7B의 성능 | GPU 여러 대, judge API(gpt-5.1) |
+| `exp3-slm` | KnowAct | Act만. oracle 청크를 준 상태에서 선호를 더 잘 쓰게 하는 방법 4가지 비교 (9절) | GPU 여러 대, judge API |
 | `exp1-mpt` | MPT | 위 검색 실험. 단위는 과거 세션, oracle 세션은 여러 개 | GPU 1대 |
 | `exp2-slm-mpt` | MPT | oracle 세션을 줬을 때 Qwen3-1.7B의 도구 호출 성능 | GPU 여러 대, **API 불필요** |
 
@@ -143,6 +144,7 @@ GPU 번호는 `nvidia-smi` 순서의 0~7입니다. `.env`의 위 항목을 바�
       metrics.csv          # Know, Act, 2×2, MUR, Action Gap, Prior Guess
       items.csv            # 테스트×조건별 판정 (추가 분석용)
       generation_stats.csv # 잘림 비율, 토큰, 지연 시간
+    exp3_act_<모델>/         # gen/(메모와 답변), judge.jsonl, metrics.csv, differences.csv, items.csv, generation_stats.csv
     exp1_mpt/                # exp1과 같은 파일
     exp2_mpt_<모델>/         # gen/, metrics.csv(O/IMP/EXP-F1), items.csv, generation_stats.csv
     exp*/config.json       # 실험 설정과 git commit
@@ -241,7 +243,58 @@ bash run.sh exp2-slm-memorycode    # 결과: results/<RUN_NAME>/exp2_memorycode_
 - **채점:** 공식 정규식 규칙(`memorycode_objects.py`는 공식 파일 복사본, Apache-2.0). `score`는 적용되는 규칙 중 지킨 비율, `all_rules`는 모두 지킨 비율, `official_score`는 공식 스크립트의 집계 방식입니다. 적용되는 규칙이 없는 쿼리는 빠집니다.
 - **공식과 다른 점:** `instruction`은 공식처럼 지시 1개씩이 아니라 대화의 최신 지시 전부를 한 번에 넣고, system 프롬프트는 `session`과 같은 것을 씁니다. 빈 응답(thinking이 잘린 경우 포함)은 0점입니다. 공식 스크립트는 대부분의 규칙을 제외합니다.
 
-## 9. API 호출량
+## 9. Act 개선 실험 (exp3)
+
+`exp2-slm`의 Act 실패는 대부분 단서를 떠올리지 않거나(A) 선호로 추론하지 못해서(B) 생깁니다. 이를 줄이는 방법 4가지를 비교합니다. 모든 조건에 oracle 청크를 대화 히스토리로 그대로 주고, system 프롬프트만 바꿉니다.
+
+| 방법 | `exp2`의 Act에 더하는 것 | 알 수 있는 것 |
+|---|---|---|
+| `hint` | "이전 대화를 참고하라"는 지시 | 지시만으로 해결되는 몫 |
+| `recall` | `hint` + 모델이 **청크와 현재 요청**을 보고 쓴 메모 | 답변 시점에 단계를 나누는 효과 |
+| `extract` | `hint` + 모델이 **청크만** 보고 쓴 메모 | 저장 시점에 미리 추론하는 효과 |
+| `gold` | `hint` + 정답 선호 문장 | 추론이 완벽할 때의 성능 |
+
+서버에서 실행하는 순서입니다. `.env`와 `exp2-slm`의 결과가 이미 있다고 가정합니다.
+
+```bash
+git pull
+grep -E '^(RUN_NAME|EXP2_SLM_GPUS|EXP3_SLM)' .env   # GPU를 바꾸려면 EXP3_SLM_GPUS=2,3 형태로 추가
+bash run.sh build
+bash run.sh test
+bash run.sh check
+bash run.sh judge-check
+
+LIMIT=5 bash run.sh exp3-slm    # 시험 실행: 메모 30건, 답변 60건
+bash run.sh logs exp3-slm       # "== finished"가 나오면 Ctrl+C
+bash run.sh exp3-slm            # 본 실행. 시험 실행분은 이어서 씁니다
+bash run.sh status
+```
+
+시험 실행 뒤에는 메모를 눈으로 확인하세요. 비어 있거나, 요청에 대한 답을 적었거나, `length`로 잘렸다면 본 실행 전에 프롬프트를 고쳐야 합니다. 프롬프트를 고치면 `RUN_NAME`을 그대로 둔 채 `exp3_act_<모델>/` 폴더를 다른 이름으로 옮기고 다시 시작합니다.
+
+```bash
+python3 - ../../data/sungjin/results/run1/exp3_act_Qwen3-1.7B <<'EOF'
+import glob, json, sys
+for p in glob.glob(sys.argv[1] + "/gen/*.jsonl"):
+    for r in map(json.loads, open(p, encoding="utf-8")):
+        if r["task"].endswith("_note"):
+            print("##", r["test_id"], r["cond"], r["task"], r["finish_reason"], r["output_tokens"])
+            print(r["response"][:600])
+EOF
+```
+
+결과는 `results/<RUN_NAME>/exp3_act_<모델>/`에 쌓입니다.
+
+- **`RUN_NAME`은 `exp2-slm`을 돌린 것과 같게 두세요.** 결과 폴더가 달라 섞이지 않고, 아무 도움도 주지 않은 기준선(`exp2`)을 거기서 읽어 비교합니다. 모델, 생성 설정, judge가 다르거나 결과가 없으면 기준선 없이 계산합니다.
+- **GPU:** `.env`의 `EXP3_SLM_GPUS`(예: `2,3`), `EXP3_SLM_CPUS`. 없으면 `EXP2_SLM_*`을 씁니다. `exp2-slm`과 같은 GPU를 쓰면 동시에 돌리지 마세요. `run_all.sh`에는 포함하지 않았습니다.
+- **분량:** 메모 6,000건을 먼저 만들고 답변 12,000건을 생성한 뒤, 답변만 판정합니다(API 12,000회). `exp2-slm` 속도로 추정하면 GPU 2대로 약 12시간입니다.
+- **메모와 답변은 별도 호출입니다.** judge에는 답변만 보이므로, 메모에 선호를 적은 것만으로 통과하지는 않습니다. 메모는 `gen/`에 `recall_note`, `extract_note`로 남습니다.
+- **`metrics.csv`:** 방법별 Act 통과율. **`differences.csv`:** 같은 테스트끼리 비교한 차이와 신뢰구간(`hint`−`exp2`, `extract`−`recall`, `gold`−`extract` 등). `gained`와 `lost`는 새로 통과한 수와 새로 실패한 수입니다.
+- **한계:** `gold`의 메모는 judge가 보는 선호 문장과 같으므로 상한으로만 해석하세요. 메모리 없는 기준선(zero)은 없습니다.
+
+## 10. API 호출량
+
+`exp3-slm`은 판정에 12,000회를 씁니다(`exp2-slm`의 Act 기준 1회 평균 입력 약 1,040토큰, 출력 약 55토큰).
 
 `exp2-slm`은 생성은 로컬 GPU에서 하고, 판정에만 OpenAI API(gpt-5.1, flex)를 6,000회 씁니다. 재시도분은 별도이며 실제 토큰 수는 `judge.jsonl`에 기록됩니다.
 
