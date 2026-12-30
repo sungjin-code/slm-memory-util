@@ -216,6 +216,45 @@ def test_act():
         os.environ["DATASET"] = "knowact"
 
 
+def test_notes():
+    """Exp 4: each note is written by its own model, only the two indirect types run, exp3 gives the baseline."""
+    run_dir, base = common.RUN / "exp4_notes_slm-x", common.RUN / "exp3_act_slm-x"
+    for name in ("slm-x", "Qwen3-8B"):
+        (T / "models" / name).mkdir(parents=True, exist_ok=True)
+        common.write_json(T / "models" / name / "config.json", {})
+        common.write_json(T / "models" / name / "generation_config.json", dict(temperature=0.6))
+    seen, prompts = [], {}
+
+    def fake(run, pending, total, gen_dir, gpus):
+        jobs = e2.dataset_jobs()
+        for k in pending():
+            seen.append((k, os.environ.get("WORKER_MODEL")))
+            prompts[k] = "\n".join(m["content"] for m in jobs.messages(k))
+            Jsonl(gen_dir / "gpu0.jsonl").write(e2.as_row(k, response=f"{k[2]} of {k[0]} {k[1]}", finish_reason="stop"))
+        return 0
+    real, e2.supervise, os.environ["GPU_IDS"] = e2.supervise, fake, "0"
+    e2._client = c = FakeClient()
+    try:
+        base.mkdir(exist_ok=True)
+        e2.main("slm", "notes")
+        cfg = common.read_json(run_dir / "config.json")
+        common.write_json(base / "config.json", cfg)
+        Jsonl(base / "judge.jsonl").write(*[e2.as_row((t["test_id"], x, m), score="fail")
+                                            for t in tests for x in common.EXPR for m in ("hint", "extract", "gold")])
+        e2.main("slm", "notes")
+        assert len(seen) == 4 * 2 * 5 and c.n == 4 * 2 * 3 and {k[1] for k, _ in seen} == {"inferential", "incidental"}
+        assert all(w == (e2.NOTE_MODEL if k[2] == "cue_big_note" else e2.SLM) for k, w in seen if k[2].endswith("_note"))
+        assert all(w is None for k, w in seen if not k[2].endswith("_note"))
+        p = {m: prompts["t_P2_b", "incidental", m] for m in e2.NOTE_METHODS}
+        assert all(f"{m}_note of t_P2_b incidental" in p[m] for m in ("cue", "cue_big"))
+        assert e2.APPLY in p["gold_apply"] and e2.APPLY not in p["cue"] and "plan P2_b" not in prompts["t_P2_b", "incidental", "cue_note"]
+        rows = [l.split(",") for l in (run_dir / "differences.csv").read_text().splitlines()]
+        assert float(next(r for r in rows if r[:4] == ["all", "all", "cue", "extract"])[rows[0].index("diff")]) == 1
+    finally:
+        e2.supervise = real
+        os.environ["DATASET"] = "knowact"
+
+
 def test_mpt():
     import mpt, prepare_mpt
     ses = lambda i, call: dict(dialogue_id=i, api_call=[call] if call else [], dialogue=[dict(role="User", message=f"hi {i}")])

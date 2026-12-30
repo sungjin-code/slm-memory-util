@@ -9,14 +9,14 @@ Experiments on two benchmarks: KnowAct (do memory systems know a user preference
 - Experiments run through Docker. Report writing the user asks for (analysis scripts, tables, figures from existing results) runs locally.
 - Every file the experiments write goes under `../../data/sungjin/` (relative to the repo root).
 - Experiments must recover from failures on their own, resume after interruption, and log enough to derive further metrics later.
-- Each process has an explicit GPU assignment (devices 0-7) and CPU limit, set in `.env`.
-- exp1 and exp2 run independently and may run in parallel; so do their MPT versions (`exp1-mpt`, `exp2-slm-mpt`, separate GPU settings).
+- Every process has an explicit GPU assignment (devices 0-7) and CPU limit: one `GPUS` and one `CPUS` in `.env` for all experiments, overridable per run (`GPUS=4 ./run.sh exp1`).
+- exp1 and exp2 run independently and may run in parallel; so do their MPT versions (`exp1-mpt`, `exp2-slm-mpt`). Parallel runs need a per-run `GPUS`.
 - The gpt-6-luna backbone run is excluded for now: `run.sh` has no command for it, though the `gpt` code path in `exp2_oracle_context.py` remains and is tested. The SLM run still needs `OPENAI_API_KEY` for the judge.
 
 ## Commands
 
 ```bash
-bash run_all.sh    # build, check, judge-check, setup, then all four experiments (server: GPUs 0-5)
+bash run_all.sh    # build, check, judge-check, setup, then all four experiments one after another
 ./run.sh build     # code is COPYed into the image: rebuild after every .py / entrypoint.sh change
 ./run.sh test      # fake model and API, no GPU or key needed
 ./run.sh check     # GPUs visible in the container, /data writable
@@ -45,6 +45,7 @@ On a Windows dev machine (Git Bash): `export MSYS_NO_PATHCONV=1`, and use a sepa
 - `exp1_oracle_retrieval.py`: per persona x expression type, rank the chunks with BM25 and bge-m3 and record how deep the oracle chunk (the one carrying the target preference) sits. Ties are counted against the oracle (`rank`); `rank_optimistic` is kept alongside.
 - `exp2_oracle_context.py`: generate answers with the oracle chunk as chat history, then judge. No zero-memory baseline is run (the user's choice), for either dataset. The SLM path runs one worker subprocess per GPU, supervised by a parent that redistributes a dead or stalled worker's jobs.
 - Exp 3 (`exp3-slm`, `exp2_oracle_context.py slm act`, class `ActJobs`): Act only, four ways to help the SLM use the oracle chunk (`hint`, `recall`, `extract`, `gold`). Notes for `recall`/`extract` are generated first and must be complete before the answers. `analyze.exp3` reads the no-help baseline from `exp2_<model>/` in the same `RUN_NAME`.
+- Exp 4 (`exp4-slm`, `slm notes`, class `NoteJobs`): inferential and incidental only; `cue`, `cue_big` (note by `NOTE_MODEL`, worker env `WORKER_MODEL`), `gold_apply`. `analyze.exp4` reads `hint`/`extract`/`gold` from `exp3_act_<model>/` in the same `RUN_NAME`. `./run.sh models` downloads the models alone.
 - MPT: `prepare_mpt.py` downloads the release and builds `processed.json` (with the oracle sessions); `mpt.py` holds the prompt, parser and F1 scoring, ported from the reference code in `mpt-pilot-main/` (git-ignored, not needed at run time). The same two experiment scripts take `mpt` as an argument; MPT uses no judge and no API.
 - `analyze.py`: recomputes all metrics from the logs alone; both experiments call it at the end.
 

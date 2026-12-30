@@ -27,7 +27,7 @@ vi .env          # OPENAI_API_KEY 입력, GPU/CPU 확인
 
 ## 2. 실행
 
-### 한 번에 실행 (GPU 0~5)
+### 한 번에 실행
 
 ```bash
 LIMIT=5 bash run_all.sh   # 시험 실행: 테스트 5개씩 (.env의 RUN_NAME을 trial로 바꾸고)
@@ -45,14 +45,7 @@ bash run.sh status        # 진행 상황 (자세한 방법은 아래 '진행 �
 
 4단계까지는 터미널을 유지해야 합니다. SSH가 끊길 수 있으면 `tmux`나 `screen`에서 실행하세요. 실험이 시작된 뒤에는 터미널을 닫아도 됩니다. 다시 실행해도 완료된 작업은 건너뛰고, 실행 중인 실험은 그대로 둡니다. 시험 실행의 컨테이너가 아직 돌고 있으면 끝난 뒤에 본 실행을 시작하세요.
 
-| 실험 | GPU (`.env`) | CPU 상한 (`.env`) |
-|---|---|---|
-| `exp1` | `EXP1_GPUS=0` | `EXP1_CPUS=2` |
-| `exp1-mpt` | `EXP1_MPT_GPUS=1` | `EXP1_MPT_CPUS=2` |
-| `exp2-slm` | `EXP2_SLM_GPUS=2,3` | `EXP2_SLM_CPUS=2` |
-| `exp2-slm-mpt` | `EXP2_SLM_MPT_GPUS=4,5` | `EXP2_SLM_MPT_CPUS=2` |
-
-컨테이너당 최대 2코어입니다. `exp2-*`는 GPU worker 2개가 1코어씩 나눠 씁니다.
+네 실험은 같은 GPU를 쓰므로 **하나씩 차례로** 실행합니다. 오래 걸리니 `nohup bash run_all.sh > run_all.out &`로 띄우세요. GPU를 나눠 동시에 돌리려면 `GPUS=2,3 bash run.sh exp2-slm`처럼 실험마다 지정합니다.
 
 ### 하나씩 실행
 
@@ -122,7 +115,16 @@ bash run_all.sh                 # 전부 이어서 실행
 
 ## 3. GPU와 CPU 지정
 
-GPU 번호는 `nvidia-smi` 순서의 0~7입니다. `.env`의 위 항목을 바꾸면 됩니다. `exp2-*`는 GPU당 worker 1개를 띄우고, `exp1*`은 GPU 1대를 씁니다. CPU 상한은 `docker --cpus`로 적용합니다. `setup`, `test`, `analyze`도 2개입니다.
+`.env`의 두 항목을 모든 실험이 함께 씁니다.
+
+```
+GPUS=6,7   # nvidia-smi 순서의 0~7
+CPUS=2     # 컨테이너당 코어 상한 (docker --cpus)
+```
+
+`exp2-*`, `exp3-slm`, `exp4-slm`은 GPU당 worker 1개를 띄우고, `exp1*`과 `exp2-slm-memorycode`는 첫 번째 GPU만 씁니다. 한 번만 바꾸려면 `GPUS=4 CPUS=4 bash run.sh exp1`처럼 앞에 붙입니다. 같은 GPU를 쓰는 실험은 동시에 돌리지 마세요. `setup`, `test`, `analyze`는 CPU 2개입니다.
+
+예전 `.env`를 쓰고 있다면 `EXP*_GPUS`, `EXP*_CPUS`를 지우고 위 두 줄을 넣어야 합니다.
 
 ## 4. 저장 위치
 
@@ -221,7 +223,7 @@ bash run.sh setup              # fetch_memorycode.py가 고정 커밋의 데이�
 bash run.sh exp1-memorycode    # 결과: results/<RUN_NAME>/exp1_memorycode/
 ```
 
-- GPU와 CPU는 `.env`의 `EXP1_MEMORYCODE_GPUS`, `EXP1_MEMORYCODE_CPUS`입니다. 없으면 `EXP1_GPUS`, 2코어입니다. `run_all.sh`에는 포함하지 않았습니다.
+- `.env`의 `GPUS` 중 첫 번째 GPU를 씁니다(3절). `run_all.sh`에는 포함하지 않았습니다.
 - **검색 단위:** 세션 1개. **쿼리:** 마지막 세션의 `history_eval_query`(대화 360개, 쿼리 4,182개).
 - **oracle 세션:** 각 코딩 지시의 최신 버전이 나온 세션. 데이터에 oracle 필드가 없어 `instructions`에서 계산하며, 채점 정답(`history_regex`)과 다르면 중단합니다. 쿼리별이 아니라 대화별이라, 필요한 세션의 상한입니다.
 - **지표:** `exp1-mpt`와 같습니다. `history`는 short(ID 210 이하) / long, `instructions`는 지시 갱신 여부입니다. 토큰 수는 글자 수/4 추정입니다.
@@ -238,7 +240,7 @@ bash run.sh build
 bash run.sh exp2-slm-memorycode    # 결과: results/<RUN_NAME>/exp2_memorycode_<모델>/
 ```
 
-- **대상:** short 대화(ID 210 이하) 210개, 코딩 쿼리 737개 × 조건 2 = 생성 1,474건. GPU 1대(`EXP2_SLM_MEMORYCODE_GPUS`)를 씁니다. **API와 judge는 쓰지 않습니다.**
+- **대상:** short 대화(ID 210 이하) 210개, 코딩 쿼리 737개 × 조건 2 = 생성 1,474건. GPU 1대를 씁니다. **API와 judge는 쓰지 않습니다.**
 - **설정:** 모델, 생성 파라미터, seed는 `exp2-slm`과 같습니다. `session`의 프롬프트는 공식 history 프롬프트이고, 히스토리 대신 oracle 세션만 넣습니다. zero 기준선은 없습니다.
 - **채점:** 공식 정규식 규칙(`memorycode_objects.py`는 공식 파일 복사본, Apache-2.0). `score`는 적용되는 규칙 중 지킨 비율, `all_rules`는 모두 지킨 비율, `official_score`는 공식 스크립트의 집계 방식입니다. 적용되는 규칙이 없는 쿼리는 빠집니다.
 - **공식과 다른 점:** `instruction`은 공식처럼 지시 1개씩이 아니라 대화의 최신 지시 전부를 한 번에 넣고, system 프롬프트는 `session`과 같은 것을 씁니다. 빈 응답(thinking이 잘린 경우 포함)은 0점입니다. 공식 스크립트는 대부분의 규칙을 제외합니다.
@@ -258,7 +260,7 @@ bash run.sh exp2-slm-memorycode    # 결과: results/<RUN_NAME>/exp2_memorycode_
 
 ```bash
 git pull
-grep -E '^(RUN_NAME|EXP2_SLM_GPUS|EXP3_SLM)' .env   # GPU를 바꾸려면 EXP3_SLM_GPUS=2,3 형태로 추가
+grep -E '^(RUN_NAME|GPUS|CPUS)=' .env
 bash run.sh build
 bash run.sh test
 bash run.sh check
@@ -286,13 +288,84 @@ EOF
 결과는 `results/<RUN_NAME>/exp3_act_<모델>/`에 쌓입니다.
 
 - **`RUN_NAME`은 `exp2-slm`을 돌린 것과 같게 두세요.** 결과 폴더가 달라 섞이지 않고, 아무 도움도 주지 않은 기준선(`exp2`)을 거기서 읽어 비교합니다. 모델, 생성 설정, judge가 다르거나 결과가 없으면 기준선 없이 계산합니다.
-- **GPU:** `.env`의 `EXP3_SLM_GPUS`(예: `2,3`), `EXP3_SLM_CPUS`. 없으면 `EXP2_SLM_*`을 씁니다. `exp2-slm`과 같은 GPU를 쓰면 동시에 돌리지 마세요. `run_all.sh`에는 포함하지 않았습니다.
+- **GPU:** `.env`의 `GPUS`(3절). `run_all.sh`에는 포함하지 않았습니다.
 - **분량:** 메모 6,000건을 먼저 만들고 답변 12,000건을 생성한 뒤, 답변만 판정합니다(API 12,000회). `exp2-slm` 속도로 추정하면 GPU 2대로 약 12시간입니다.
 - **메모와 답변은 별도 호출입니다.** judge에는 답변만 보이므로, 메모에 선호를 적은 것만으로 통과하지는 않습니다. 메모는 `gen/`에 `recall_note`, `extract_note`로 남습니다.
 - **`metrics.csv`:** 방법별 Act 통과율. **`differences.csv`:** 같은 테스트끼리 비교한 차이와 신뢰구간(`hint`−`exp2`, `extract`−`recall`, `gold`−`extract` 등). `gained`와 `lost`는 새로 통과한 수와 새로 실패한 수입니다.
 - **한계:** `gold`의 메모는 judge가 보는 선호 문장과 같으므로 상한으로만 해석하세요. 메모리 없는 기준선(zero)은 없습니다.
 
-## 10. API 호출량
+## 10. 메모 개선 실험 (exp4)
+
+exp3에서 간접 표현(inferential, incidental)은 메모에 선호가 적히지 않는 것이 가장 큰 문제였고, 정답 선호를 줘도 25~30%가 실패했습니다. 이 두 표현만 대상으로 세 가지를 비교합니다. 입력은 exp3의 `hint`(oracle 청크 + 지시)에 아래를 더한 것입니다.
+
+| 방법 | 더하는 것 | 비교 대상 | 알 수 있는 것 |
+|---|---|---|---|
+| `cue` | 대화의 구체적 단서마다 뜻하는 사실을 쓰게 한 메모 (청크만 봄) | exp3 `extract` | 메모 프롬프트의 효과 |
+| `cue_big` | 같은 프롬프트, 메모만 `NOTE_MODEL`이 작성 | `cue` | 1.7B의 추론 능력이 한계인지 |
+| `gold_apply` | 정답 선호 + 항목별로 반영 여부를 정하라는 지시 | exp3 `gold` | 활용 단계의 개선 폭 |
+
+답변은 항상 `SLM_MODEL`(Qwen3-1.7B)이 씁니다.
+
+### 서버에서 실행
+
+**1. `.env` 확인과 추가.** `RUN_NAME`은 exp3 결과가 있는 이름이어야 합니다. exp3를 `run2`로 돌렸다면 `run2`입니다.
+
+```bash
+git pull
+nvidia-smi --query-gpu=index,name,memory.total,memory.used --format=csv   # 빈 GPU와 메모리 확인
+grep -E '^(RUN_NAME|NOTE_MODEL|GPUS|CPUS)=' .env
+```
+
+`.env`에 아래 줄이 없으면 추가합니다. GPU 번호는 빈 것으로 바꾸세요.
+
+```
+NOTE_MODEL=Qwen/Qwen3-8B
+GPUS=6,7
+CPUS=2
+```
+
+`Qwen3-8B`는 가중치만 약 16GB라 **24GB GPU를 권장**합니다. GPU가 그보다 작으면 `NOTE_MODEL=Qwen/Qwen3-4B`로 바꾸세요.
+
+**2. 이미지 빌드, 모델 다운로드, 점검.**
+
+```bash
+bash run.sh build
+bash run.sh test
+bash run.sh models          # NOTE_MODEL 다운로드 (이미 받은 모델은 건너뜀)
+bash run.sh logs models     # "== finished"가 나오면 Ctrl+C
+bash run.sh judge-check
+```
+
+**3. 시험 실행 후 메모 확인.**
+
+```bash
+LIMIT=5 bash run.sh exp4-slm
+bash run.sh logs exp4-slm   # "== finished"가 나오면 Ctrl+C
+grep -h '_note"' ../../data/sungjin/results/run2/exp4_notes_Qwen3-1.7B/gen/*.jsonl | head -6
+```
+
+메모(`response`)가 비어 있거나, `finish_reason`이 `length`이거나, `"단서" -> 사실` 형식이 아니면 본 실행 전에 확인하세요.
+
+**4. 본 실행.** 시험 실행분은 이어서 씁니다.
+
+```bash
+bash run.sh exp4-slm
+bash run.sh status
+bash run.sh stop exp4-slm   # 중단할 때만. 다시 실행하면 이어집니다
+```
+
+### 결과
+
+`results/<RUN_NAME>/exp4_notes_<모델>/`의 `metrics.csv`(방법별 통과율)와 `differences.csv`(`cue`−`extract`, `cue_big`−`cue`, `gold_apply`−`gold` 등)를 보세요. 비교 기준 `hint`, `extract`, `gold`는 같은 `RUN_NAME`의 `exp3_act_<모델>/`에서 읽습니다. 설정이 다르거나 결과가 없으면 빠집니다.
+
+- **분량:** 메모 4,000건 + 답변 6,000건, 판정 API 6,000회. 1.7B가 만드는 8,000건은 exp3 속도로 GPU 2대에서 약 5시간입니다. 8B 메모 2,000건의 시간은 시험 실행의 `latency`로 가늠하세요.
+- **CUDA OOM:** 배치를 자동으로 절반씩 줄입니다. 모델을 올리지도 못하면 더 작은 `NOTE_MODEL`을 쓰거나 빈 GPU를 지정하세요.
+- **설정 변경:** `NOTE_MODEL`이나 프롬프트를 바꾸면 `exp4_notes_<모델>/` 폴더를 다른 이름으로 옮기고 다시 시작해야 합니다.
+- **한계:** `cue` 프롬프트는 같은 테스트셋의 exp3 실패를 보고 만들었으므로, 향상 폭이 새 데이터에서보다 클 수 있습니다.
+
+## 11. API 호출량
+
+`exp4-slm`은 판정에 6,000회를 씁니다.
 
 `exp3-slm`은 판정에 12,000회를 씁니다(`exp2-slm`의 Act 기준 1회 평균 입력 약 1,040토큰, 출력 약 55토큰).
 

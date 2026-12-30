@@ -3,16 +3,18 @@
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")"
 die() { echo "error: $*" >&2; exit 1; }
-usage() { echo "usage: ./run.sh build|test|check|judge-check|setup|exp1|exp2-slm|exp1-mpt|exp2-slm-mpt|exp1-memorycode|exp2-slm-memorycode|exp3-slm|analyze|status|logs <name>|stop <name|all>"; exit 1; }
+usage() { echo "usage: ./run.sh build|test|check|judge-check|setup|models|exp1|exp2-slm|exp1-mpt|exp2-slm-mpt|exp1-memorycode|exp2-slm-memorycode|exp3-slm|exp4-slm|analyze|status|logs <name>|stop <name|all>"; exit 1; }
 
 cmd=${1:-}; [ -n "$cmd" ] || usage
 ENV_FILE=${ENV_FILE:-.env}
 [[ $ENV_FILE == /* ]] || ENV_FILE=./$ENV_FILE
 [ -f "$ENV_FILE" ] || die "$ENV_FILE not found. Run: cp .env.example .env"
 grep -q $'\r' "$ENV_FILE" && die "$ENV_FILE has Windows line endings. Run: sed -i 's/\r\$//' $ENV_FILE"
-cli_limit=${LIMIT:-}
+cli_limit=${LIMIT:-} cli_gpus=${GPUS:-} cli_cpus=${CPUS:-}  # these beat the env file
 set -a; . "$ENV_FILE"; set +a
 LIMIT=${cli_limit:-${LIMIT:-}}
+GPUS=${cli_gpus:-${GPUS:-}}
+CPUS=${cli_cpus:-${CPUS:-}}
 IMAGE=${IMAGE:-knowact}
 PREFIX=sungjin_  # every container this script starts is named $PREFIX<command>
 [[ ${RUN_NAME:-} =~ ^[A-Za-z0-9._-]+$ ]] || die "RUN_NAME must use only letters, digits, . _ -"
@@ -24,9 +26,10 @@ mkdir -p "$HOST_DATA_ROOT"
 ROOT=$(cd "$HOST_DATA_ROOT" && pwd -P)
 LOGS=$ROOT/results/$RUN_NAME/logs
 
-check_gpus() { # name value
-    [[ $2 =~ ^[0-7](,[0-7])*$ ]] || die "$1='$2' must be GPU ids 0-7 separated by commas"
-    [ -z "$(tr , '\n' <<<"$2" | sort | uniq -d)" ] || die "$1='$2' lists a GPU twice"
+need_gpus() {
+    [[ $GPUS =~ ^[0-7](,[0-7])*$ ]] || die "GPUS='$GPUS' in $ENV_FILE must be GPU ids 0-7 separated by commas"
+    [ -z "$(tr , '\n' <<<"$GPUS" | sort | uniq -d)" ] || die "GPUS='$GPUS' lists a GPU twice"
+    [ -n "$CPUS" ] || die "set CPUS in $ENV_FILE"
 }
 
 args=()
@@ -60,9 +63,9 @@ test)
     base_args 2 ""
     docker run --rm --name "$PREFIX$cmd" "${args[@]}" --entrypoint python "$IMAGE" test_recovery.py ;;
 check)
-    for v in EXP1_GPUS EXP2_SLM_GPUS EXP1_MPT_GPUS EXP2_SLM_MPT_GPUS; do check_gpus "$v" "${!v}"; done
+    need_gpus
     echo "output root: $ROOT"
-    base_args 2 "$(tr , '\n' <<<"$EXP1_GPUS,$EXP2_SLM_GPUS,$EXP1_MPT_GPUS,$EXP2_SLM_MPT_GPUS" | sort -u | paste -sd,)"
+    base_args 2 "$GPUS"
     docker run --rm --name "$PREFIX$cmd" "${args[@]}" --entrypoint python "$IMAGE" -c '
 import os, torch
 ids = os.environ["GPU_IDS"].split(",")
@@ -78,35 +81,24 @@ judge-check)
     docker run --rm --name "$PREFIX$cmd" "${args[@]}" -e RESULT_DIR=/tmp/r --entrypoint python "$IMAGE" exp2_oracle_context.py judge-check ;;
 setup)
     start setup 2 "" sh -c "python fetch_data.py && python prepare_mpt.py && python fetch_memorycode.py && python download_models.py" ;;
-exp1 | exp1-mpt)
-    if [ "$cmd" = exp1 ]; then gpus=$EXP1_GPUS cpus=$EXP1_CPUS data=(); else gpus=$EXP1_MPT_GPUS cpus=$EXP1_MPT_CPUS data=(mpt); fi
-    check_gpus "GPUS of $cmd" "$gpus"
-    [[ $gpus != *,* ]] || die "$cmd uses one GPU, but it is set to '$gpus'"
-    start "$cmd" "$cpus" "$gpus" python exp1_oracle_retrieval.py ${data[@]+"${data[@]}"} ;;
-exp1-memorycode)
-    gpus=${EXP1_MEMORYCODE_GPUS:-$EXP1_GPUS}  # defaults: an older .env keeps working
-    check_gpus "GPUS of $cmd" "$gpus"
-    [[ $gpus != *,* ]] || die "$cmd uses one GPU, but it is set to '$gpus'"
-    start "$cmd" "${EXP1_MEMORYCODE_CPUS:-2}" "$gpus" python exp1_oracle_retrieval.py memorycode ;;
-exp2-slm-memorycode)
-    gpus=${EXP2_SLM_MEMORYCODE_GPUS:-${EXP1_MEMORYCODE_GPUS:-$EXP1_GPUS}}
-    check_gpus "GPUS of $cmd" "$gpus"
-    [[ $gpus != *,* ]] || die "$cmd uses one GPU, but it is set to '$gpus'"
-    cpus=${EXP2_SLM_MEMORYCODE_CPUS:-2}
-    extra=(-e "WORKER_THREADS=$cpus")
-    start "$cmd" "$cpus" "$gpus" python exp2_oracle_context.py slm memorycode ;;
-exp2-slm | exp2-slm-mpt | exp3-slm)
-    if [ "$cmd" != exp2-slm-mpt ]; then
-        gpus=$EXP2_SLM_GPUS cpus=$EXP2_SLM_CPUS data=()
-        [ "$cmd" = exp2-slm ] || { gpus=${EXP3_SLM_GPUS:-$gpus}; cpus=${EXP3_SLM_CPUS:-$cpus}; data=(act); }  # an older .env keeps working
-        [ -n "${OPENAI_API_KEY:-}" ] || echo "warning: OPENAI_API_KEY is empty, so judging will stop after generation" >&2
-    else
-        gpus=$EXP2_SLM_MPT_GPUS cpus=$EXP2_SLM_MPT_CPUS data=(mpt)  # MPT needs no API key
-    fi
-    check_gpus "GPUS of $cmd" "$gpus"
-    n=$(tr , '\n' <<<"$gpus" | wc -l); t=$((cpus / n))
+models)
+    start models 2 "" python download_models.py ;;
+exp1 | exp1-mpt | exp1-memorycode)  # one GPU
+    data=(${cmd#exp1}); data=(${data[@]+"${data[@]#-}"})
+    need_gpus
+    start "$cmd" "$CPUS" "${GPUS%%,*}" python exp1_oracle_retrieval.py ${data[@]+"${data[@]}"} ;;
+exp2-slm-memorycode)  # one GPU
+    need_gpus
+    extra=(-e "WORKER_THREADS=$CPUS")
+    start "$cmd" "$CPUS" "${GPUS%%,*}" python exp2_oracle_context.py slm memorycode ;;
+exp2-slm | exp2-slm-mpt | exp3-slm | exp4-slm)  # one worker per GPU
+    case $cmd in exp2-slm) data=() ;; exp2-slm-mpt) data=(mpt) ;; exp3-slm) data=(act) ;; exp4-slm) data=(notes) ;; esac
+    [ "$cmd" = exp2-slm-mpt ] || [ -n "${OPENAI_API_KEY:-}" ] ||  # MPT needs no API key
+        echo "warning: OPENAI_API_KEY is empty, so judging will stop after generation" >&2
+    need_gpus
+    n=$(tr , '\n' <<<"$GPUS" | wc -l); t=$((CPUS / n))
     extra=(-e "WORKER_THREADS=$((t > 0 ? t : 1))")
-    start "$cmd" "$cpus" "$gpus" python exp2_oracle_context.py slm ${data[@]+"${data[@]}"} ;;
+    start "$cmd" "$CPUS" "$GPUS" python exp2_oracle_context.py slm ${data[@]+"${data[@]}"} ;;
 analyze)
     base_args 2 ""
     docker run --rm --name "$PREFIX$cmd" "${args[@]}" "$IMAGE" analyze python analyze.py && tail -n 30 "$LOGS/analyze.log" ;;
@@ -119,7 +111,7 @@ status)
 logs) tail -n 50 -f "$LOGS/${2:?name}.log" ;;
 stop)
     if [ "${2:?name}" = all ]; then  # only the containers of this project, not every sungjin_* one
-        for n in setup exp1 exp1-mpt exp1-memorycode exp2-slm exp2-slm-mpt exp2-slm-memorycode exp3-slm; do
+        for n in setup models exp1 exp1-mpt exp1-memorycode exp2-slm exp2-slm-mpt exp2-slm-memorycode exp3-slm exp4-slm; do
             [ -z "$(docker ps -q -f "name=^$PREFIX$n\$")" ] || docker stop "$PREFIX$n"
         done
     else docker stop "$PREFIX$2"; fi ;;

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# build -> GPU check -> judge check -> download -> start all four experiments. See README.md.
+# build -> GPU check -> judge check -> download -> run all four experiments one after another. See README.md.
 # Safe to run again: finished work is kept and running experiments are left alone.
 # LIMIT=5 bash run_all.sh makes a trial run.
 set -euo pipefail
@@ -19,7 +19,10 @@ echo "waiting for setup (the first download takes about 30 minutes)..."
 code=$(docker wait "${PREFIX}setup")
 [ "$code" = 0 ] || { echo "error: setup failed (exit $code). See: bash run.sh logs setup" >&2; exit 1; }
 
+# One after another: they all use the same GPUS. Takes many hours, so use: nohup bash run_all.sh > run_all.out &
 for e in $EXPERIMENTS; do
     if running "$e"; then echo "$e is already running"; else run "$e"; fi
+    code=$(docker wait "$PREFIX$e")
+    [ "$code" = 0 ] || { echo "error: $e failed (exit $code). See: bash run.sh logs $e" >&2; exit 1; }
 done
-echo "all started. Progress: bash run.sh status"
+echo "all finished. Results: bash run.sh status"
