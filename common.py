@@ -142,7 +142,7 @@ def backoff(i, base=5, cap=300):
 def load_tests():
     path = DATA / "paired_tests.json"
     if not path.exists():
-        raise Fatal(f"{path} not found. Run ./run.sh setup first.")
+        raise Fatal(f"{path} not found. Run ./run.sh setup (or ./run.sh models) first.")
     tests = read_json(path)["paired_tests"]
     return tests[:int(os.environ["LIMIT"])] if os.environ.get("LIMIT") else tests
 
@@ -154,7 +154,7 @@ def load_chunks(persona, expr):
 def model_path(repo):
     path = MODELS / repo.split("/")[-1]
     if not (path / "config.json").exists():
-        raise Fatal(f"{path} not found. Run ./run.sh setup first.")
+        raise Fatal(f"{path} not found. Run ./run.sh setup (or ./run.sh models) first.")
     return str(path)
 
 

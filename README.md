@@ -72,7 +72,7 @@ bash run.sh exp1          # exp1-mpt, exp2-slm, exp2-slm-mpt
 ### 진행 상황 확인
 
 ```bash
-bash run.sh status              # 컨테이너 상태, 실험별 진행률(status.json), 최근 로그
+bash run.sh status              # 실행 중인 실험(없으면 마지막에 시작한 것)의 상태, 진행률, 최근 로그
 bash run.sh logs exp2-slm       # 로그 실시간 보기 (Ctrl+C로 빠져나와도 실험은 계속됨)
 bash run.sh analyze             # 지금까지의 결과로 지표 계산 (실행 중에도 가능)
 
@@ -308,7 +308,7 @@ exp3에서 간접 표현(inferential, incidental)은 메모에 선호가 적히�
 
 ### 서버에서 실행
 
-**1. `.env` 확인과 추가.** `RUN_NAME`은 exp3 결과가 있는 이름이어야 합니다. exp3를 `run2`로 돌렸다면 `run2`입니다.
+**1. `.env` 확인과 추가.** `RUN_NAME`은 exp3 결과가 있는 이름이어야 합니다. exp3를 `run2`로 돌렸다면 `run2`입니다. 다르면 `exp4-slm`이 경고를 내고 비교 기준 없이 계산합니다.
 
 ```bash
 git pull

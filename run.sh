@@ -16,6 +16,7 @@ LIMIT=${cli_limit:-${LIMIT:-}}
 GPUS=${cli_gpus:-${GPUS:-}}
 CPUS=${cli_cpus:-${CPUS:-}}
 IMAGE=${IMAGE:-knowact}
+NOTE_MODEL=${NOTE_MODEL:-Qwen/Qwen3-8B}  # exp4; containers get it even if the env file lacks it
 PREFIX=sungjin_  # every container this script starts is named $PREFIX<command>
 [[ ${RUN_NAME:-} =~ ^[A-Za-z0-9._-]+$ ]] || die "RUN_NAME must use only letters, digits, . _ -"
 
@@ -39,7 +40,7 @@ base_args() { # cpus gpus
           --user "${SUDO_UID:-$(id -u)}:${SUDO_GID:-$(id -g)}"
           -v "$ROOT:/data" --env-file "$ENV_FILE"
           -e DATA_DIR=/data -e MODEL_DIR=/data/models -e RESULT_DIR=/data/results
-          -e "LIMIT=$LIMIT" --cpus "$1" -e "OMP_NUM_THREADS=$1" -e "MKL_NUM_THREADS=$1")
+          -e "LIMIT=$LIMIT" -e "NOTE_MODEL=$NOTE_MODEL" --cpus "$1" -e "OMP_NUM_THREADS=$1" -e "MKL_NUM_THREADS=$1")
     [ -z "$2" ] || args+=(--gpus "\"device=$2\"" -e "GPU_IDS=$2")
 }
 
@@ -96,18 +97,36 @@ exp2-slm | exp2-slm-mpt | exp3-slm | exp4-slm)  # one worker per GPU
     [ "$cmd" = exp2-slm-mpt ] || [ -n "${OPENAI_API_KEY:-}" ] ||  # MPT needs no API key
         echo "warning: OPENAI_API_KEY is empty, so judging will stop after generation" >&2
     need_gpus
+    if [ "$cmd" = exp4-slm ] && [ ! -f "$ROOT/results/$RUN_NAME/exp3_act_${SLM_MODEL##*/}/judge.jsonl" ]; then
+        echo "warning: no exp3 results under RUN_NAME=$RUN_NAME, so exp4 has no baseline. Stop it and fix RUN_NAME if exp3 ran under another name." >&2
+    fi
     n=$(tr , '\n' <<<"$GPUS" | wc -l); t=$((CPUS / n))
     extra=(-e "WORKER_THREADS=$((t > 0 ? t : 1))")
     start "$cmd" "$CPUS" "$GPUS" python exp2_oracle_context.py slm ${data[@]+"${data[@]}"} ;;
 analyze)
     base_args 2 ""
     docker run --rm --name "$PREFIX$cmd" "${args[@]}" "$IMAGE" analyze python analyze.py && tail -n 30 "$LOGS/analyze.log" ;;
-status)
-    docker ps -a -f "name=^$PREFIX" --format 'table {{.Names}}\t{{.Status}}'
-    for f in "$ROOT/results/$RUN_NAME"/*/status.json; do
-        [ -f "$f" ] && { echo "-- $f"; cat "$f"; echo; }
-    done
-    for f in "$LOGS"/*.log; do [ -f "$f" ] && { echo "-- $f"; tail -n 3 "$f"; }; done; true ;;
+status)  # only what is running now; if nothing is, the one started last
+    names=$(docker ps -f "name=^$PREFIX" --format '{{.Names}}')
+    [ -n "$names" ] || names=$(docker ps -n 1 -f "name=^$PREFIX" --format '{{.Names}}')
+    [ -n "$names" ] || echo "no containers"
+    m=${SLM_MODEL##*/}
+    for c in $names; do
+        n=${c#"$PREFIX"}
+        docker ps -a -f "name=^$c\$" --format 'table {{.Names}}\t{{.Status}}'
+        case $n in
+            exp1 | exp1-mpt | exp1-memorycode) d=${n//-/_} ;;
+            exp2-slm) d=exp2_$m ;;
+            exp2-slm-mpt) d=exp2_mpt_$m ;;
+            exp2-slm-memorycode) d=exp2_memorycode_$m ;;
+            exp3-slm) d=exp3_act_$m ;;
+            exp4-slm) d=exp4_notes_$m ;;
+            *) d= ;;  # setup, models: no progress file
+        esac
+        f=$ROOT/results/$RUN_NAME/$d/status.json
+        if [ -n "$d" ] && [ -f "$f" ]; then echo "-- $f"; cat "$f"; echo; fi
+        if [ -f "$LOGS/$n.log" ]; then echo "-- $LOGS/$n.log"; tail -n 5 "$LOGS/$n.log"; fi
+    done ;;
 logs) tail -n 50 -f "$LOGS/${2:?name}.log" ;;
 stop)
     if [ "${2:?name}" = all ]; then  # only the containers of this project, not every sungjin_* one
