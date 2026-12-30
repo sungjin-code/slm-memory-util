@@ -7,8 +7,11 @@ from common import MODELS, entry, log
 
 
 def main():
+    token = os.environ.get("HF_TOKEN") or None  # from .env; empty means anonymous
+    log("HF_TOKEN:", "set" if token else "not set")
     for repo in filter(None, [os.environ["EMBED_MODEL"], os.environ["SLM_MODEL"], os.environ.get("NOTE_MODEL")]):
-        log(repo, "->", snapshot_download(repo, local_dir=MODELS / repo.split("/")[-1]))
+        path = snapshot_download(repo, local_dir=MODELS / repo.split("/")[-1], token=token)
+        log(repo, "->", path)
 
 
 if __name__ == "__main__":

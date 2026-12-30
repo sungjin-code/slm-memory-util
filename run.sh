@@ -3,18 +3,19 @@
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")"
 die() { echo "error: $*" >&2; exit 1; }
-usage() { echo "usage: ./run.sh build|test|check|judge-check|setup|models|exp1|exp2-slm|exp1-mpt|exp2-slm-mpt|exp1-memorycode|exp2-slm-memorycode|exp3-slm|exp4-slm|analyze|status|logs <name>|stop <name|all>"; exit 1; }
+usage() { echo "usage: ./run.sh build|test|check|judge-check|setup|models|exp1|exp2-slm|exp1-mpt|exp2-slm-mpt|exp1-memorycode|exp2-slm-memorycode|exp3-slm|exp4-slm|exp5-slm|exp5-slm-transfer|analyze|status|logs <name>|stop <name|all>"; exit 1; }
 
 cmd=${1:-}; [ -n "$cmd" ] || usage
 ENV_FILE=${ENV_FILE:-.env}
 [[ $ENV_FILE == /* ]] || ENV_FILE=./$ENV_FILE
 [ -f "$ENV_FILE" ] || die "$ENV_FILE not found. Run: cp .env.example .env"
 grep -q $'\r' "$ENV_FILE" && die "$ENV_FILE has Windows line endings. Run: sed -i 's/\r\$//' $ENV_FILE"
-cli_limit=${LIMIT:-} cli_gpus=${GPUS:-} cli_cpus=${CPUS:-}  # these beat the env file
+cli_limit=${LIMIT:-} cli_gpus=${GPUS:-} cli_cpus=${CPUS:-} cli_run=${RUN_NAME:-}  # these beat the env file
 set -a; . "$ENV_FILE"; set +a
 LIMIT=${cli_limit:-${LIMIT:-}}
 GPUS=${cli_gpus:-${GPUS:-}}
 CPUS=${cli_cpus:-${CPUS:-}}
+RUN_NAME=${cli_run:-${RUN_NAME:-}}
 IMAGE=${IMAGE:-knowact}
 NOTE_MODEL=${NOTE_MODEL:-Qwen/Qwen3-8B}  # exp4; containers get it even if the env file lacks it
 PREFIX=sungjin_  # every container this script starts is named $PREFIX<command>
@@ -40,7 +41,7 @@ base_args() { # cpus gpus
           --user "${SUDO_UID:-$(id -u)}:${SUDO_GID:-$(id -g)}"
           -v "$ROOT:/data" --env-file "$ENV_FILE"
           -e DATA_DIR=/data -e MODEL_DIR=/data/models -e RESULT_DIR=/data/results
-          -e "LIMIT=$LIMIT" -e "NOTE_MODEL=$NOTE_MODEL" --cpus "$1" -e "OMP_NUM_THREADS=$1" -e "MKL_NUM_THREADS=$1")
+          -e "LIMIT=$LIMIT" -e "RUN_NAME=$RUN_NAME" -e "NOTE_MODEL=$NOTE_MODEL" --cpus "$1" -e "OMP_NUM_THREADS=$1" -e "MKL_NUM_THREADS=$1")
     [ -z "$2" ] || args+=(--gpus "\"device=$2\"" -e "GPU_IDS=$2")
 }
 
@@ -92,13 +93,17 @@ exp2-slm-memorycode)  # one GPU
     need_gpus
     extra=(-e "WORKER_THREADS=$CPUS")
     start "$cmd" "$CPUS" "${GPUS%%,*}" python exp2_oracle_context.py slm memorycode ;;
-exp2-slm | exp2-slm-mpt | exp3-slm | exp4-slm)  # one worker per GPU
-    case $cmd in exp2-slm) data=() ;; exp2-slm-mpt) data=(mpt) ;; exp3-slm) data=(act) ;; exp4-slm) data=(notes) ;; esac
-    [ "$cmd" = exp2-slm-mpt ] || [ -n "${OPENAI_API_KEY:-}" ] ||  # MPT needs no API key
+exp2-slm | exp2-slm-mpt | exp3-slm | exp4-slm | exp5-slm | exp5-slm-transfer)  # one worker per GPU
+    case $cmd in exp2-slm) data=() ;; exp2-slm-mpt) data=(mpt) ;; exp3-slm) data=(act) ;; exp4-slm) data=(notes) ;; exp5-slm) data=(plan) ;; exp5-slm-transfer) data=(transfer) ;; esac
+    [ "$cmd" = exp2-slm-mpt ] || [ "$cmd" = exp5-slm-transfer ] || [ -n "${OPENAI_API_KEY:-}" ] ||  # MPT needs no API key
         echo "warning: OPENAI_API_KEY is empty, so judging will stop after generation" >&2
     need_gpus
     if [ "$cmd" = exp4-slm ] && [ ! -f "$ROOT/results/$RUN_NAME/exp3_act_${SLM_MODEL##*/}/judge.jsonl" ]; then
         echo "warning: no exp3 results under RUN_NAME=$RUN_NAME, so exp4 has no baseline. Stop it and fix RUN_NAME if exp3 ran under another name." >&2
+    fi
+    base= ; case $cmd in exp5-slm) base=exp3_act_${SLM_MODEL##*/}/judge.jsonl ;; exp5-slm-transfer) base=exp2_mpt_${SLM_MODEL##*/}/config.json ;; esac
+    if [ -n "$base" ] && [ ! -f "$ROOT/results/$RUN_NAME/$base" ]; then
+        echo "warning: $base not found under RUN_NAME=$RUN_NAME, so $cmd has no baseline. Stop it and fix RUN_NAME if that run used another name." >&2
     fi
     n=$(tr , '\n' <<<"$GPUS" | wc -l); t=$((CPUS / n))
     extra=(-e "WORKER_THREADS=$((t > 0 ? t : 1))")
@@ -121,6 +126,8 @@ status)  # only what is running now; if nothing is, the one started last
             exp2-slm-memorycode) d=exp2_memorycode_$m ;;
             exp3-slm) d=exp3_act_$m ;;
             exp4-slm) d=exp4_notes_$m ;;
+            exp5-slm) d=exp5_plan_$m ;;
+            exp5-slm-transfer) d=exp5_transfer_$m ;;
             *) d= ;;  # setup, models: no progress file
         esac
         f=$ROOT/results/$RUN_NAME/$d/status.json
@@ -130,7 +137,7 @@ status)  # only what is running now; if nothing is, the one started last
 logs) tail -n 50 -f "$LOGS/${2:?name}.log" ;;
 stop)
     if [ "${2:?name}" = all ]; then  # only the containers of this project, not every sungjin_* one
-        for n in setup models exp1 exp1-mpt exp1-memorycode exp2-slm exp2-slm-mpt exp2-slm-memorycode exp3-slm exp4-slm; do
+        for n in setup models exp1 exp1-mpt exp1-memorycode exp2-slm exp2-slm-mpt exp2-slm-memorycode exp3-slm exp4-slm exp5-slm exp5-slm-transfer; do
             [ -z "$(docker ps -q -f "name=^$PREFIX$n\$")" ] || docker stop "$PREFIX$n"
         done
     else docker stop "$PREFIX$2"; fi ;;

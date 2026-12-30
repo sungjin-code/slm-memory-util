@@ -46,10 +46,15 @@ On a Windows dev machine (Git Bash): `export MSYS_NO_PATHCONV=1`, and use a sepa
 - `exp2_oracle_context.py`: generate answers with the oracle chunk as chat history, then judge. No zero-memory baseline is run (the user's choice), for either dataset. The SLM path runs one worker subprocess per GPU, supervised by a parent that redistributes a dead or stalled worker's jobs.
 - Exp 3 (`exp3-slm`, `exp2_oracle_context.py slm act`, class `ActJobs`): Act only, four ways to help the SLM use the oracle chunk (`hint`, `recall`, `extract`, `gold`). Notes for `recall`/`extract` are generated first and must be complete before the answers. `analyze.exp3` reads the no-help baseline from `exp2_<model>/` in the same `RUN_NAME`.
 - Exp 4 (`exp4-slm`, `slm notes`, class `NoteJobs`): inferential and incidental only; `cue`, `cue_big` (note by `NOTE_MODEL`, worker env `WORKER_MODEL`), `gold_apply`. `analyze.exp4` reads `hint`/`extract`/`gold` from `exp3_act_<model>/` in the same `RUN_NAME`. `./run.sh models` downloads the models alone.
+- Exp 5 (planning, FAILURE_ANALYSIS.md P1): `exp5-slm` (`slm plan`, `PlanJobs`: KnowAct Act, one call that lists then answers; only the text after `### Answer` is judged; baselines from `exp3_act_<model>/`) and `exp5-slm-transfer` (`slm transfer`, `TransferJobs`: MPT Transfer plan/note/gold; baseline `exp2_mpt_<model>/`; gold = preference group names from `pref_groups` in `processed.json`).
 - MPT: `prepare_mpt.py` downloads the release and builds `processed.json` (with the oracle sessions); `mpt.py` holds the prompt, parser and F1 scoring, ported from the reference code in `mpt-pilot-main/` (git-ignored, not needed at run time). The same two experiment scripts take `mpt` as an argument; MPT uses no judge and no API.
 - `analyze.py`: recomputes all metrics from the logs alone; both experiments call it at the end.
 
 Settings that change results belong in the `check_config` dict, so that runs with different conditions are not mixed.
+
+## Failure analysis
+
+`FAILURE_ANALYSIS.md` defines the three failure types (P1 planning, P2 inference, P3 application), the conditions that separate them, and the decision rules. Use it when analyzing any benchmark's results or adding a new benchmark, and update its section 6 with the outcome. Do not claim P1 without the `plan` condition.
 
 ## Benchmark fidelity
 

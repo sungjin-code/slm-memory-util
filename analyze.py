@@ -10,7 +10,7 @@ import numpy as np
 
 import memorycode
 import mpt
-from common import EXPR, RUN, entry, load_tests, log, read_json, read_jsonl
+from common import EXPR, RUN, entry, final_answer, load_tests, log, read_json, read_jsonl
 
 KS = [1, 3, 5, 10, 20]
 COVER = [0.5, 0.8, 0.9, 0.95, 1.0]
@@ -118,14 +118,19 @@ def gen_stats(d, gens, conds, tasks):
     save(d / "generation_stats.csv", usage)
 
 
-def exp2_mpt(d):
-    data = mpt.load()
+def mpt_items(data, d):
+    """One scored row per generated call of an MPT run (notes are skipped)."""
     insts = {i["id"]: i for i in data["instances"]}
     gens = {(r["test_id"], r["cond"], r["task"]): r for p in sorted((d / "gen").glob("*.jsonl"))
             for r in read_jsonl(p) if r["test_id"] in insts}
     items = []
-    for (i, cond, _), g in gens.items():
-        inst, pred = insts[i], mpt.parse(g["response"])
+    for (i, cond, task), g in gens.items():
+        if task != "call":
+            continue
+        inst, text = insts[i], g["response"]
+        if cond == "plan":  # only a JSON call is scored, so without the answer line the whole response can be read
+            text = final_answer(text) or text
+        pred = mpt.parse(text)
         mem = mpt.memory_text(data, inst, cond)
         items.append(dict(
             test_id=i, condition=cond, history_id=inst["history_id"], reasoning_type=inst["reasoning_type"],
@@ -134,8 +139,12 @@ def exp2_mpt(d):
             gold_in_context=any(mpt.contains(mem, c["arguments"][s]) for c in inst["gold_calls"]
                                 for s in inst["implicit_slots"] if s in c["arguments"]),
             prediction=json.dumps(pred, ensure_ascii=False)))
+    return items, gens
+
+
+def mpt_table(items, conds):
     out = []
-    for cond in mpt.CONDS:
+    for cond in conds:
         rows = [r for r in items if r["condition"] == cond]
         groups = [("all", "all", c, [r for r in rows if c in ("all", r["conflict"])]) for c in ("conflict", "no_conflict")]
         groups += [(a, b, "all", part) for a, b, part in slices(rows, "reasoning_type", "query_type")]
@@ -150,13 +159,51 @@ def exp2_mpt(d):
             for m in ("parse_fail", "wrong_function", "gold_in_context"):
                 s[m] = float(np.mean([r[m] for r in part]))
             out.append(s)
-    save(d / "metrics.csv", out)
-    save(d / "items.csv", items)
-    gen_stats(d, gens, mpt.CONDS, ("call",))
     for s in out:
         if s["query_type"] == "all" and s["conflict"] == "all":
             log(f"{s['condition']:7} {s['reasoning_type']:10} n={s['n']} O-F1={s['o_f1']:.3f} IMP-F1={s['imp_f1']:.3f} "
                 f"EXP-F1={s['exp_f1']:.3f} parse_fail={s['parse_fail']:.3f}")
+    return out
+
+
+def exp2_mpt(d):
+    items, gens = mpt_items(mpt.load(), d)
+    save(d / "metrics.csv", mpt_table(items, mpt.CONDS))
+    save(d / "items.csv", items)
+    gen_stats(d, gens, mpt.CONDS, ("call",))
+
+
+def exp5_transfer(d):
+    """plan / note / gold on Preference Transfer, and paired differences. hint is the exp2-mpt run beside it, if that
+    one used the same model and generation settings."""
+    data = mpt.load("Transfer")
+    items, gens = mpt_items(data, d)
+    base = d.with_name("exp2_mpt_" + d.name.split("_", 2)[2])
+    if (base / "config.json").exists():
+        a, b = (read_json(x / "config.json")["settings"] for x in (d, base))
+        if all(a[k] == b[k] for k in ("model", "generation", "include_calls")):
+            items = [dict(r, condition="hint") for r in mpt_items(data, base)[0]] + items
+        else:
+            log(f"{base.name} used other settings: no baseline")
+    save(d / "metrics.csv", mpt_table(items, ("hint", "plan", "note", "gold")))
+    score = {(r["test_id"], r["condition"]): r for r in items}
+    diffs = []
+    for q in ["all", *sorted({r["query_type"] for r in items})]:
+        ids = sorted({r["test_id"] for r in items if q in ("all", r["query_type"])})
+        for a, b in (("plan", "hint"), ("note", "hint"), ("gold", "note"), ("gold", "plan")):
+            pairs = [(score[i, a], score[i, b]) for i in ids if (i, a) in score and (i, b) in score]
+            if not pairs:
+                continue
+            for m in ("imp_f1", "o_f1"):
+                s = dict(query_type=q, method=a, versus=b, metric=m, n=len(pairs))
+                put(s, "diff", ratio([x["history_id"] for x, _ in pairs], [x[m] - y[m] for x, y in pairs]))
+                diffs.append(s)
+    save(d / "differences.csv", diffs)
+    save(d / "items.csv", items)
+    gen_stats(d, gens, ("plan", "note", "gold"), ("extract_note", "call"))
+    for s in diffs:
+        if s["query_type"] == "all" and s["metric"] == "imp_f1":
+            log(f"{s['method']:5} - {s['versus']:5} IMP-F1 {s['diff']:+.3f} [{s['diff_lo']:+.3f}, {s['diff_hi']:+.3f}]")
 
 
 def exp2_memorycode(d):
@@ -251,6 +298,20 @@ def exp4(d):
          [("exp2_", None), ("exp3_act_", ("hint", "extract", "gold"))])
 
 
+def exp5_plan(d):
+    """Act pass rate of plan against the exp3 run beside it (hint, recall, extract, gold)."""
+    exp3(d, ["hint", "recall", "extract", "gold", "plan"], [("plan", "hint"), ("plan", "recall"), ("plan", "extract"), ("gold", "plan")],
+         EXPR, (), [("exp3_act_", ("hint", "recall", "extract", "gold"))])
+    gens = {(r["test_id"], r["cond"], r["task"]): r for p in sorted((d / "gen").glob("*.jsonl")) for r in read_jsonl(p)}
+    rows = []
+    for c in EXPR:
+        part = [final_answer(r["response"]) is None for (_, cond, _), r in gens.items() if cond == c]
+        if part:
+            rows.append(dict(condition=c, n=len(part), no_answer_line=float(np.mean(part))))
+            log(f"{c:12} without the answer line (counted as fail): {rows[-1]['no_answer_line']:.3f}")
+    save(d / "no_answer_line.csv", rows)
+
+
 def exp3(d, methods=METHODS, pairs=DIFFS, conds=EXPR, notes=("recall_note", "extract_note"), bases=(("exp2_", None),)):
     """Act pass rate of each method, and paired differences on the same tests. The no-help baseline is read from the
     exp2 run beside it, if that one used the same model, generation settings and judge."""
@@ -308,6 +369,8 @@ def main():
             (exp2_mpt if d.name.startswith("exp2_mpt_") else
              exp2_memorycode if d.name.startswith("exp2_memorycode_") else
              exp3 if d.name.startswith("exp3_act_") else
+             exp5_plan if d.name.startswith("exp5_plan_") else
+             exp5_transfer if d.name.startswith("exp5_transfer_") else
              exp4 if d.name.startswith("exp4_notes_") else exp2)(d)
 
 

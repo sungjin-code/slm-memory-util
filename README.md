@@ -331,7 +331,7 @@ CPUS=2
 ```bash
 bash run.sh build
 bash run.sh test
-bash run.sh models          # NOTE_MODEL 다운로드 (이미 받은 모델은 건너뜀)
+bash run.sh models          # NOTE_MODEL 다운로드 (.env의 HF_TOKEN 사용, 이미 받은 모델은 건너뜀)
 bash run.sh logs models     # "== finished"가 나오면 Ctrl+C
 bash run.sh judge-check
 ```
@@ -363,7 +363,51 @@ bash run.sh stop exp4-slm   # 중단할 때만. 다시 실행하면 이어집니
 - **설정 변경:** `NOTE_MODEL`이나 프롬프트를 바꾸면 `exp4_notes_<모델>/` 폴더를 다른 이름으로 옮기고 다시 시작해야 합니다.
 - **한계:** `cue` 프롬프트는 같은 테스트셋의 exp3 실패를 보고 만들었으므로, 향상 폭이 새 데이터에서보다 클 수 있습니다.
 
-## 11. API 호출량
+## 11. Planning 실험 (exp5)
+
+`FAILURE_ANALYSIS.md`의 P1(답하기 전에 추론해야 한다는 것을 모름)을 검증합니다. 별도 호출 없이, **답하는 그 호출 안에서** "먼저 정리한 뒤 답하라"고 지시하는 `plan` 조건이 핵심입니다. `plan`은 `### Answer` 줄 뒤의 최종 답만 채점합니다.
+
+| 명령 | 데이터 | 새로 돌리는 조건 | 기준선(읽기만 함) |
+|---|---|---|---|
+| `exp5-slm` | KnowAct Act, 표현 3종 | `plan` | `exp3_act_<모델>/`의 `hint`, `recall`, `extract`, `gold` |
+| `exp5-slm-transfer` | MPT Preference Transfer 1,376개 | `plan`, `note`, `gold` | `exp2_mpt_<모델>/` (`hint`) |
+
+- `note`: oracle 세션만 보고 쓴 메모(exp3의 `extract`와 같은 프롬프트)를 줍니다.
+- `gold`: 정답 호출의 근거가 되는 선호 그룹 **이름**을 줍니다. 슬롯 값은 들어가지 않습니다.
+- MPT는 기존 프롬프트에 "memory가 뒷받침하면 생략된 인자도 채우라"는 지시가 있어서, `exp2-slm-mpt` 결과를 `hint`로 씁니다.
+
+**`RUN_NAME`은 기준선을 돌린 것과 같아야 합니다.** 두 기준선의 `RUN_NAME`이 다를 수 있으므로 명령마다 `.env`를 확인하세요. 기준선이 없으면 시작할 때 경고가 나옵니다.
+
+```bash
+git pull
+bash run.sh build
+bash run.sh test
+bash run.sh setup               # MPT의 processed.json에 선호 그룹 이름을 추가합니다. 다운로드는 다시 하지 않습니다
+bash run.sh logs setup          # "preference groups:"와 누출 건수를 확인
+
+LIMIT=5 bash run.sh exp5-slm            # 시험 실행: 답변 15건
+LIMIT=5 bash run.sh exp5-slm-transfer   # 시험 실행: 메모 5건, 답변 15건 (GPU가 겹치면 끝난 뒤에)
+bash run.sh exp5-slm
+bash run.sh exp5-slm-transfer
+```
+
+**exp4가 끝난 뒤 자동으로 이어서 실행하기.** 빌드, 테스트, judge 확인, setup을 먼저 마친 다음 `exp4-slm`이 끝나기를 기다렸다가 두 실험을 차례로 돌립니다.
+
+```bash
+nohup bash run_exp5.sh > run_exp5.out 2>&1 &
+tail -f run_exp5.out     # "READY"가 나오면 Ctrl+C 후 접속을 끊어도 됩니다
+```
+
+기준선의 `RUN_NAME`은 `PLAN_RUN`(기본 `run2`)과 `TRANSFER_RUN`(기본 `run1`)으로 바꿉니다. `.env`는 고치지 않아도 됩니다. exp4를 `stop`으로 멈춰도 끝난 것으로 보고 exp5를 시작합니다. 직접 실행할 때도 `RUN_NAME=run1 bash run.sh exp5-slm-transfer`처럼 한 번만 바꿀 수 있습니다.
+
+- **setup 로그:** `preference groups:`의 이름이 선호를 설명하는지, `instances whose group names contain an implicit gold value`가 0에 가까운지 보세요. 아니면 `gold`를 해석할 수 없습니다.
+- **시험 실행:** `gen/`의 `plan` 응답에 정리 목록과 `### Answer` 줄이 있는지 확인하세요. KnowAct에서는 이 줄이 없으면 실패로 처리합니다. 비율은 `no_answer_line.csv`에 남으며, 높으면 `plan`과 `hint`를 비교할 수 없습니다.
+- **분량:** KnowAct는 답변 3,000건과 판정 API 3,000회. Transfer는 메모 1,376건과 답변 4,128건이며 API를 쓰지 않습니다.
+- **결과:** `results/<RUN_NAME>/exp5_plan_<모델>/`, `exp5_transfer_<모델>/`의 `metrics.csv`와 `differences.csv`. P1은 `plan` − `hint`, P2는 `gold` − `note`로 판정합니다.
+
+## 12. API 호출량
+
+`exp5-slm`은 판정에 3,000회를 씁니다.
 
 `exp4-slm`은 판정에 6,000회를 씁니다.
 

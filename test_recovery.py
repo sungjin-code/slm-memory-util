@@ -296,6 +296,76 @@ def test_mpt():
     assert float(total["oracle"][head.index("o_f1")]) == 1
 
 
+def test_plan():
+    """Exp 5 KnowAct: only the text after the answer line reaches the judge."""
+    run_dir = common.RUN / "exp5_plan_slm-x"
+    assert common.final_answer("- likes x\n### Answer\nB") == "B" == common.final_answer("x\n**Answer:** B")
+    assert common.final_answer("answer this: B") is None
+
+    def fake(run, pending, total, gen_dir, gpus):
+        jobs = e2.dataset_jobs()
+        for k in pending():
+            assert e2.PLAN in jobs.messages(k)[0]["content"]
+            text = "likes SECRET" if k[0] == "t_P1_a" else "likes SECRET\n### Answer\nok"
+            Jsonl(gen_dir / "gpu0.jsonl").write(e2.as_row(k, response=text, finish_reason="stop"))
+        return 0
+
+    class Spy(FakeClient):
+        def create(self, model, messages, **k):
+            assert "SECRET" not in messages[0]["content"]
+            return super().create(model, messages, **k)
+    real, e2.supervise, os.environ["GPU_IDS"] = e2.supervise, fake, "0"
+    e2._client = c = Spy()
+    try:
+        e2.main("slm", "plan")
+        assert c.n == 3 * 3  # t_P1_a has no answer line: failed without a judge call
+        assert "no_answer_line" in (run_dir / "no_answer_line.csv").read_text()
+    finally:
+        e2.supervise = real
+        os.environ["DATASET"] = "knowact"
+
+
+def test_transfer():
+    """Exp 5 MPT: runs after test_mpt, whose data and exp2_mpt results it reuses."""
+    import mpt
+    data = common.read_json(mpt.PROCESSED)
+    assert data["instances"][0]["pref_groups"] == ["low"]
+    for i in data["instances"][::2]:  # both of these have preference groups
+        i["reasoning_type"] = "Transfer"
+    common.write_json(mpt.PROCESSED, data)
+    base = common.RUN / "exp2_mpt_slm-x"
+    run_dir = common.RUN / "exp5_transfer_slm-x"
+    order = []
+
+    def fake(run, pending, total, gen_dir, gpus):
+        jobs = e2.dataset_jobs()
+        for k in pending():
+            order.append(k)
+            text = "\n".join(m["content"] for m in jobs.messages(k))
+            if k[1:] == ("gold", "call"):
+                assert "Consistent preference: low" in text
+            if k[1:] == ("note", "call"):
+                assert "NOTE-" + k[0] in text
+            call = json.dumps(jobs.insts[k[0]]["gold_calls"][0])
+            resp = "NOTE-" + k[0] if k[2] == "extract_note" else f'x {{"function": "bad"}}\n### Answer\n{call}' if k[1] == "plan" else call
+            Jsonl(gen_dir / "gpu0.jsonl").write(e2.as_row(k, response=resp, finish_reason="stop"))
+        return 0
+    real, e2.supervise, os.environ["GPU_IDS"] = e2.supervise, fake, "0"
+    try:
+        e2.main("slm", "transfer")
+        assert len(order) == 2 * 4 and all(k[2] == "extract_note" for k in order[:2])
+        cfg = common.read_json(run_dir / "config.json")
+        common.write_json(base / "config.json", cfg)
+        analyze.exp5_transfer(run_dir)
+        lines = [l.split(",") for l in (run_dir / "metrics.csv").read_text().splitlines()]
+        total = {l[0]: float(l[lines[0].index("o_f1")]) for l in lines[1:] if l[1:4] == ["all", "all", "all"]}
+        assert total == {"hint": 1, "plan": 1, "note": 1, "gold": 1}, total
+        assert "plan,hint" in (run_dir / "differences.csv").read_text()
+    finally:
+        e2.supervise = real
+        os.environ["DATASET"] = "knowact"
+
+
 def test_memorycode():
     import memorycode
     topics = dict(instructions=[dict(id=0, text=["use a_", "use b_"], regex=[["function", "^a_"], ["function", "^b_"]]),

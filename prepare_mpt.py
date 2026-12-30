@@ -84,6 +84,7 @@ def process(histories, instances, groups):
         oracle = [n for n, s in enumerate(h["sessions"]) if s["dialogue_id"] in direct | pref]
         if not oracle:
             raise ValueError(f"no oracle session for {i['sample_id']}")
+        groups_of_gold = sorted({p["value_group"] for p in h["api_calls_pref"] if gold & rules[p["value_group"]]})
         golds = [dict(function=f, arguments=dict(a)) for f, a in map(parse_call, i["reference_ground_truth"])]
         query = parse_query(i["query"])
         user_text = " ".join(t for who, t in query if who == "User")
@@ -96,7 +97,7 @@ def process(histories, instances, groups):
             conflict=bool(i["conflict"]), query=query, gold_calls=golds, implicit_slots=implicit,
             target_slots_fn=sorted(k for f, k in targets if f == g0["function"]),
             functions=[g0["function"]] if i["schema"] == "easy" else list(schema),
-            oracle=oracle, n_direct=len(direct), n_pref=len(pref)))
+            oracle=oracle, pref_groups=groups_of_gold, n_direct=len(direct), n_pref=len(pref)))
     return dict(schema=schema, histories=sessions, instances=out)
 
 
@@ -109,6 +110,11 @@ def main():
     if n != EXPECTED:
         raise ValueError(f"got {n} (histories, instances), expected {EXPECTED}")
     write_json(PROCESSED, data)
+    # exp5 gives these names to the model as the gold preference: they must not spell out the answer
+    leaks = sum(any(contains(g.replace("_", " "), c["arguments"][s]) for g in i["pref_groups"] for c in i["gold_calls"]
+                    for s in i["implicit_slots"] if s in c["arguments"]) for i in data["instances"])
+    log("preference groups:", sorted({g for i in data["instances"] for g in i["pref_groups"]}))
+    log("instances whose group names contain an implicit gold value:", leaks)
     log("wrote", PROCESSED, n, dict(Counter((i["reasoning_type"], i["query_type"]) for i in data["instances"])))
 
 

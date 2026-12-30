@@ -1,5 +1,5 @@
 """Shared run infrastructure: resumable jsonl logs, config guard, error classes, retry passes."""
-import json, os, random, sys, threading, time, traceback
+import json, os, random, re, sys, threading, time, traceback
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime, timezone
 from pathlib import Path
@@ -137,6 +137,12 @@ def backoff(i, base=5, cap=300):
     """Exponential backoff with jitter; returns early if the run is stopping."""
     if stop.wait(min(base * 2 ** i, cap) * random.uniform(0.5, 1.5)):
         raise Fatal("run is stopping")
+
+
+def final_answer(text):
+    """What follows the last "### Answer" line of a plan response (exp5); None without one."""
+    parts = re.split(r"(?im)^[ \t]*(?:#{1,4}[ \t]*\**answer\**[ \t]*:?|\**answer\**[ \t]*:)\**", text)
+    return parts[-1].strip() if len(parts) > 1 else None
 
 
 def load_tests():

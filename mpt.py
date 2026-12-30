@@ -22,10 +22,13 @@ def parse_call(s):
     return m.group(1), _ARG.findall(m.group(2))
 
 
-def load():
+def load(reasoning=None):
+    """reasoning: keep only that type (LIMIT counts after the filter)."""
     if not PROCESSED.exists():
         raise Fatal(f"{PROCESSED} not found. Run ./run.sh setup first.")
     data = read_json(PROCESSED)
+    if reasoning:
+        data["instances"] = [i for i in data["instances"] if i["reasoning_type"] == reasoning]
     if os.environ.get("LIMIT"):
         data["instances"] = data["instances"][:int(os.environ["LIMIT"])]
     return data
