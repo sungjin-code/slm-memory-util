@@ -10,14 +10,16 @@ ENV_FILE=${ENV_FILE:-.env}
 [[ $ENV_FILE == /* ]] || ENV_FILE=./$ENV_FILE
 [ -f "$ENV_FILE" ] || die "$ENV_FILE not found. Run: cp .env.example .env"
 grep -q $'\r' "$ENV_FILE" && die "$ENV_FILE has Windows line endings. Run: sed -i 's/\r\$//' $ENV_FILE"
-cli_limit=${LIMIT:-} cli_gpus=${GPUS:-} cli_cpus=${CPUS:-} cli_run=${RUN_NAME:-}  # these beat the env file
+cli_limit=${LIMIT:-} cli_gpus=${GPUS:-} cli_cpus=${CPUS:-} cli_run=${RUN_NAME:-} cli_pgpus=${PLANNER_GPUS:-}  # these beat the env file
 set -a; . "$ENV_FILE"; set +a
 LIMIT=${cli_limit:-${LIMIT:-}}
 GPUS=${cli_gpus:-${GPUS:-}}
 CPUS=${cli_cpus:-${CPUS:-}}
 RUN_NAME=${cli_run:-${RUN_NAME:-}}
+PLANNER_GPUS=${cli_pgpus:-${PLANNER_GPUS:-}}
 IMAGE=${IMAGE:-knowact}
 NOTE_MODEL=${NOTE_MODEL:-Qwen/Qwen3-8B}  # exp4; containers get it even if the env file lacks it
+PLANNER_MODEL=${PLANNER_MODEL:-Qwen/Qwen3-32B}  # exp6; only `models` downloads it, setup does not
 PREFIX=sungjin_  # every container this script starts is named $PREFIX<command>
 [[ ${RUN_NAME:-} =~ ^[A-Za-z0-9._-]+$ ]] || die "RUN_NAME must use only letters, digits, . _ -"
 
@@ -84,6 +86,7 @@ judge-check)
 setup)
     start setup 2 "" sh -c "python fetch_data.py && python prepare_mpt.py && python fetch_memorycode.py && python download_models.py" ;;
 models)
+    extra=(-e "PLANNER_MODEL=$PLANNER_MODEL")
     start models 2 "" python download_models.py ;;
 exp1 | exp1-mpt | exp1-memorycode)  # one GPU
     data=(${cmd#exp1}); data=(${data[@]+"${data[@]#-}"})
@@ -107,6 +110,7 @@ exp2-slm | exp2-slm-mpt | exp3-slm | exp4-slm | exp5-slm | exp5-slm-transfer | e
     fi
     n=$(tr , '\n' <<<"$GPUS" | wc -l); t=$((CPUS / n))
     extra=(-e "WORKER_THREADS=$((t > 0 ? t : 1))")
+    [ "$cmd" != exp6-slm ] || extra+=(-e "PLANNER_MODEL=$PLANNER_MODEL" -e "PLANNER_GPUS=${PLANNER_GPUS:-4}")
     start "$cmd" "$CPUS" "$GPUS" python exp2_oracle_context.py slm ${data[@]+"${data[@]}"} ;;
 analyze)
     base_args 2 ""

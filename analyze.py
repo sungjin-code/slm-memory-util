@@ -318,7 +318,7 @@ def exp5_plan(d):
 
 
 def exp6(d):
-    """NOTE_MODEL notes with and without a plan, against the exp3 run beside it (all notes by SLM_MODEL there).
+    """PLANNER_MODEL notes with and without a plan, against the exp3 run beside it (all notes by SLM_MODEL there).
     notes.csv shows whether the steps actually wrote something."""
     exp3(d, ["hint", "recall", "extract", "gold", "recall_big", "plan_big"],
          [("plan_big", "recall_big"), ("recall_big", "recall"), ("plan_big", "hint"), ("gold", "plan_big")],

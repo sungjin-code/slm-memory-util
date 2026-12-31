@@ -16,7 +16,7 @@ Usage: exp2_oracle_context.py {gpt|slm}     (slm-worker is internal: one process
                                             about the user, then answers, see PlanJobs; results in exp5_plan_<model>/
        exp2_oracle_context.py slm transfer  Exp 5 on MPT Preference Transfer: plan / note / gold, see TransferJobs;
                                             no judge; results in exp5_transfer_<model>/
-       exp2_oracle_context.py slm planner   Exp 6 (KnowAct Act only): NOTE_MODEL plans what to look for and extracts the
+       exp2_oracle_context.py slm planner   Exp 6 (KnowAct Act only): PLANNER_MODEL plans what to look for and extracts the
                                             preferences, SLM_MODEL only answers, see PlannerJobs; results in
                                             exp6_planner_<model>/
 
@@ -40,6 +40,9 @@ from common import (EXIT_FATAL, EXPR, MAX_PASSES, RUN, Fatal, Incomplete, Jsonl,
 GPT = os.environ["GPT_MODEL"]
 SLM = os.environ["SLM_MODEL"]
 NOTE_MODEL = os.environ.get("NOTE_MODEL") or "Qwen/Qwen3-8B"  # Exp 4 cue_big: writes the note only
+# Exp 6: too large for one GPU, so a worker spreads it over PLANNER_GPUS GPUs and generates one prompt at a time
+PLANNER_MODEL = os.environ.get("PLANNER_MODEL") or "Qwen/Qwen3-32B"
+PLANNER_GPUS = int(os.environ.get("PLANNER_GPUS") or 4)
 JUDGE = os.environ["JUDGE_MODEL"]
 JUDGE_EFFORT = os.environ["JUDGE_REASONING"]  # official: reasoning effort none, temperature 0
 # temperature can only be set on a reasoning model when its effort is "none"
@@ -328,7 +331,7 @@ class PlanJobs(ActJobs):
         return final_answer(response) or ""
 
 
-# ── Exp 6: NOTE_MODEL plans and extracts, SLM_MODEL answers. ──
+# ── Exp 6: PLANNER_MODEL plans and extracts, SLM_MODEL answers. ──
 
 # Exp 5 showed that a plan asked for inside another call is simply skipped. So the plan is a call of its own, and the
 # code puts it into the extraction prompt. It sees only the request, so it cannot carry anything about the user.
@@ -353,9 +356,9 @@ Check the conversation for each of them, including indirect clues such as someth
 
 
 class PlannerJobs(ActJobs):
-    """Exp 6. A key is (test_id, cond, method); the answer is SLM_MODEL's with exp3's hint and a note by NOTE_MODEL:
+    """Exp 6. A key is (test_id, cond, method); the answer is SLM_MODEL's with exp3's hint and a note by PLANNER_MODEL:
       recall_big : the note is written from the chunk and the request (exp3 recall, larger note model)
-      plan_big   : the same prompt plus a checklist that NOTE_MODEL wrote beforehand from the request alone
+      plan_big   : the same prompt plus a checklist that PLANNER_MODEL wrote beforehand from the request alone
     The request does not depend on the expression type, so there is one plan per test: (test_id, "all", "planner_note")."""
 
     methods, notes = ["recall_big", "plan_big"], ("recall_big", "plan_big")
@@ -365,7 +368,7 @@ class PlannerJobs(ActJobs):
         self.note_keys = [(i, "all", "planner_note") for i in self.tests] + self.note_keys
 
     def note_model(self, key):
-        return NOTE_MODEL
+        return PLANNER_MODEL
 
     def stage(self, key):
         return int(key[2] == "plan_big_note")  # needs the plans
@@ -521,7 +524,13 @@ def slm_worker(keys_file, out_path):
     tk = AutoTokenizer.from_pretrained(path, padding_side="left")
     dtype = (torch.float32 if dev == "cpu" else
              torch.bfloat16 if torch.cuda.is_bf16_supported(including_emulation=False) else torch.float16)
-    m = AutoModelForCausalLM.from_pretrained(path, dtype=dtype).to(dev).eval()
+    split = os.environ.get("WORKER_SPLIT")  # over every GPU this worker sees
+    if split:
+        m = AutoModelForCausalLM.from_pretrained(path, dtype=dtype, device_map="auto").eval()
+        if dev != "cpu" and {"cpu", "disk"} & set(m.hf_device_map.values()):
+            raise Fatal(f"{path} does not fit on GPUs {gpu}: raise PLANNER_GPUS or use a smaller PLANNER_MODEL")
+    else:
+        m = AutoModelForCausalLM.from_pretrained(path, dtype=dtype).to(dev).eval()
     log(f"worker gpu={gpu} device={dev} dtype={dtype}")
     eos = torch.tensor(m.generation_config.eos_token_id, device=dev)
     out = Jsonl(Path(out_path))
@@ -548,7 +557,7 @@ def slm_worker(keys_file, out_path):
                                latency=sec, batch_size=len(part), seed=seed, gpu=gpu, dtype=str(dtype)))
         out.write(*rows)
 
-    run_batches(items, int(os.environ.get("SLM_BATCH") or 32), step, lambda it, e: run.error(it[0], e, gpu=gpu))
+    run_batches(items, 1 if split else int(os.environ.get("SLM_BATCH") or 32), step, lambda it, e: run.error(it[0], e, gpu=gpu))
 
 
 def spawn_worker(gen_dir, slot, gpu, keys):
@@ -562,7 +571,11 @@ def spawn_worker(gen_dir, slot, gpu, keys):
 def supervise(run, pending, total, gen_dir, gpus, spawn=spawn_worker, poll=30):
     """Split the pending jobs over the GPUs. When a worker dies or hangs, the next pass gives its
     leftovers to the workers that are still healthy."""
-    alive = list(enumerate(gpus))  # (index inside the container, physical id)
+    alive, n = [], 0  # (indexes inside the container, physical ids); one entry may be a group, "4,5,6,7"
+    for g in gpus:
+        k = g.count(",") + 1
+        alive.append((",".join(map(str, range(n, n + k))), g))
+        n += k
     for p in range(MAX_PASSES + len(gpus)):
         todo = pending()
         if not todo:
@@ -608,6 +621,8 @@ def main(backbone, dataset="knowact"):
     model = GPT if backbone == "gpt" else SLM
     run = Run(run_name(model))
     jobs = dataset_jobs()
+    if dataset == "planner" and len(os.environ["GPU_IDS"].split(",")) < PLANNER_GPUS:
+        raise Fatal(f"GPUS={os.environ['GPU_IDS']} is fewer than PLANNER_GPUS={PLANNER_GPUS}")
     if backbone == "gpt":
         client()
         params = dict(max_completion_tokens=MAX_TOKENS, service_tier="flex")
@@ -634,9 +649,9 @@ def main(backbone, dataset="knowact"):
                               prompts=hashlib.sha256("|".join((SYSTEM_PROMPT, HINT, PLAN, ACT_JUDGE)).encode())
                               .hexdigest()[:16]))
     elif dataset == "planner":
-        g2 = read_json(Path(model_path(NOTE_MODEL)) / "generation_config.json")
+        g2 = read_json(Path(model_path(PLANNER_MODEL)) / "generation_config.json")
         run.check_config(dict(model=model, generation=params, dataset="planner", methods=jobs.methods,
-                              note_model=NOTE_MODEL, note_generation={k: g2.get(k) for k in ("do_sample", "temperature",
+                              note_model=PLANNER_MODEL, note_generation={k: g2.get(k) for k in ("do_sample", "temperature",
                                                                                             "top_p", "top_k")},
                               judge_model=JUDGE, judge_params=JUDGE_PARAMS, prompts=hashlib.sha256("|".join(
                                   (SYSTEM_PROMPT, HINT, NOTE, NOTE_PROMPT, NOTE_REQUEST, NOTE_FOCUS, PLANNER_PROMPT,
@@ -670,8 +685,13 @@ def main(backbone, dataset="knowact"):
         for g in sorted(dict.fromkeys(map(group, jobs.note_keys)), key=lambda g: g[0]):  # one set of workers per group
             keys, wm = [k for k in jobs.note_keys if group(k) == g], g[1]
             os.environ["WORKER_MODEL"] = wm  # inherited by the GPU workers
-            left = supervise(run, lambda: gen_pending(keys), len(keys), gen_dir, os.environ["GPU_IDS"].split(","))
+            gpus = os.environ["GPU_IDS"].split(",")
+            if dataset == "planner":  # leftover GPUs stay idle
+                os.environ["WORKER_SPLIT"] = "1"
+                gpus = [",".join(gpus[i:i + PLANNER_GPUS]) for i in range(0, len(gpus) - PLANNER_GPUS + 1, PLANNER_GPUS)]
+            left = supervise(run, lambda: gen_pending(keys), len(keys), gen_dir, gpus)
             os.environ.pop("WORKER_MODEL")
+            os.environ.pop("WORKER_SPLIT", None)
             if left:
                 raise Incomplete(f"{left} notes failed, see {run.dir / 'errors.jsonl'}")
 

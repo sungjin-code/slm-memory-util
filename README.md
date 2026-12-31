@@ -412,17 +412,25 @@ docker run --rm --user "$(id -u):$(id -g)" -v "$PWD/../../data/sungjin:/data" --
 - **분량:** KnowAct는 답변 3,000건과 판정 API 3,000회. Transfer는 메모 1,376건과 답변 4,128건이며 API를 쓰지 않습니다.
 - **결과:** `results/<RUN_NAME>/exp5_plan_<모델>/`, `exp5_transfer_<모델>/`의 `metrics.csv`와 `differences.csv`. P1은 `plan` − `hint`, P2는 `gold` − `note`로 판정합니다.
 
-## 12. 8B plan·추출 + 1.7B 답변 실험 (exp6)
+## 12. 큰 모델 plan·추출 + 1.7B 답변 실험 (exp6)
 
-KnowAct Act에서 `NOTE_MODEL`(Qwen3-8B)이 무엇을 찾을지 계획하고 선호를 추출한 뒤, `SLM_MODEL`(Qwen3-1.7B)은 마지막 답변만 씁니다.
+KnowAct Act에서 `PLANNER_MODEL`(Qwen3-32B)이 무엇을 찾을지 계획하고 선호를 추출한 뒤, `SLM_MODEL`(Qwen3-1.7B)은 마지막 답변만 씁니다.
 
 | 단계 | 모델 | 보는 것 | `gen/`의 task |
 |---|---|---|---|
-| 1. plan | 8B | 요청만 | `planner_note` (테스트당 1회) |
-| 2. 선호 추출 | 8B | 청크 + 요청 + plan | `plan_big_note` |
+| 1. plan | 32B | 요청만 | `planner_note` (테스트당 1회) |
+| 2. 선호 추출 | 32B | 청크 + 요청 + plan | `plan_big_note` |
 | 3. 답변 | 1.7B | 청크 + exp3 `hint` 지시 + 추출 결과 | `plan_big` |
 
-plan의 효과를 따로 보려고, plan 없이 8B가 청크와 요청만 보고 추출하는 `recall_big`도 함께 돌립니다.
+plan의 효과를 따로 보려고, plan 없이 32B가 청크와 요청만 보고 추출하는 `recall_big`도 함께 돌립니다.
+
+**32B는 batch 없이 GPU 여러 장에 나눠 올립니다.** worker 하나가 `PLANNER_GPUS`장(기본 4, 24GB 기준)을 함께 쓰고 프롬프트를 하나씩 생성합니다. `GPUS`가 8장이면 worker 2개, 남는 GPU는 쉽니다. 1.7B 답변 단계는 기존처럼 GPU당 worker 1개에 batch를 씁니다. 모델이 GPU에 다 안 올라가면 CPU로 넘기지 않고 `FATAL`로 끝납니다. `.env`에서 바꿉니다.
+
+```
+PLANNER_MODEL=Qwen/Qwen3-32B   # 가중치 약 65GB (다운로드 디스크도 그만큼 필요)
+PLANNER_GPUS=4
+GPUS=4,5,6,7
+```
 
 **exp5의 실패를 반복하지 않기 위한 설계:** exp5는 답하는 호출 안에서 "먼저 정리하라"고 지시했고, 1.7B는 거의 항상 정리를 건너뛰었습니다. 여기서는 단계마다 별도 호출이고 앞 단계의 출력을 코드가 다음 프롬프트에 넣습니다. 그래서 건너뛸 수 없고, 비었는지는 `notes.csv`로 확인합니다. judge는 3단계의 답변만 봅니다.
 
@@ -430,10 +438,10 @@ plan의 효과를 따로 보려고, plan 없이 8B가 청크와 요청만 보고
 git pull
 bash run.sh build
 bash run.sh test
-bash run.sh models        # NOTE_MODEL (10절, 24GB GPU 권장)
+bash run.sh models        # PLANNER_MODEL 다운로드 (setup은 받지 않음)
 bash run.sh judge-check
 
-LIMIT=5 bash run.sh exp6-slm   # 시험 실행: 8B 호출 35건, 답변 30건
+LIMIT=5 bash run.sh exp6-slm   # 시험 실행: 32B 호출 35건, 답변 30건
 bash run.sh logs exp6-slm      # "== finished"가 나오면 Ctrl+C
 ```
 
@@ -445,13 +453,13 @@ bash run.sh exp6-slm           # 본 실행. 시험 실행분은 이어서 씁�
 ```
 
 - **`RUN_NAME`은 exp3를 돌린 것과 같아야 합니다.** `hint`, `recall`, `extract`, `gold`를 `exp3_act_<모델>/`에서 읽습니다.
-- **분량:** 8B 호출 7,000건(plan 1,000, 추출 6,000), 1.7B 답변 6,000건, 판정 API 6,000회. 8B 시간은 시험 실행의 `latency`로 가늠하세요.
+- **분량:** 32B 호출 7,000건(plan 1,000, 추출 6,000), 1.7B 답변 6,000건, 판정 API 6,000회. batch가 없어 32B 단계가 대부분을 차지합니다. 시간은 7,000 × 시험 실행의 `latency` ÷ worker 수로 가늠하세요.
 - **결과:** `results/<RUN_NAME>/exp6_planner_<모델>/`의 `metrics.csv`, `differences.csv`, `notes.csv`.
 
 | 비교 | 알 수 있는 것 |
 |---|---|
-| `plan_big` − `recall_big` | plan 단계의 효과 (둘 다 8B가 청크와 요청을 봄) |
-| `recall_big` − `recall` | 추출 모델을 1.7B에서 8B로 바꾼 효과 |
+| `plan_big` − `recall_big` | plan 단계의 효과 (둘 다 32B가 청크와 요청을 봄) |
+| `recall_big` − `recall` | 추출 모델을 1.7B에서 32B로 바꾼 효과 |
 | `plan_big` − `hint` | 전체 파이프라인의 효과 |
 | `gold` − `plan_big` | 남은 차이 |
 
