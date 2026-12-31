@@ -139,9 +139,18 @@ def backoff(i, base=5, cap=300):
         raise Fatal("run is stopping")
 
 
+ANSWER_LINE = r"(?im)^[ \t]*(?:#{1,4}[ \t]*\**answer\**[ \t]*:?|\**answer\**[ \t]*:)\**"
+
+
+def wrote_notes(text):
+    """Whether a plan response lists anything before its answer line. Without this, plan is not the condition."""
+    parts = re.split(ANSWER_LINE, text)
+    return len(parts) > 1 and bool(re.sub(r"(?im)^\W*notes\W*$", "", parts[0]).strip())
+
+
 def final_answer(text):
     """What follows the last "### Answer" line of a plan response (exp5); None without one."""
-    parts = re.split(r"(?im)^[ \t]*(?:#{1,4}[ \t]*\**answer\**[ \t]*:?|\**answer\**[ \t]*:)\**", text)
+    parts = re.split(ANSWER_LINE, text)
     return parts[-1].strip() if len(parts) > 1 else None
 
 

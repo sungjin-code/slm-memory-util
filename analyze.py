@@ -10,7 +10,7 @@ import numpy as np
 
 import memorycode
 import mpt
-from common import EXPR, RUN, entry, final_answer, load_tests, log, read_json, read_jsonl
+from common import EXPR, RUN, entry, final_answer, load_tests, log, read_json, read_jsonl, wrote_notes
 
 KS = [1, 3, 5, 10, 20]
 COVER = [0.5, 0.8, 0.9, 0.95, 1.0]
@@ -201,6 +201,9 @@ def exp5_transfer(d):
     save(d / "differences.csv", diffs)
     save(d / "items.csv", items)
     gen_stats(d, gens, ("plan", "note", "gold"), ("extract_note", "call"))
+    plans = [r["response"] for (_, cond, _), r in gens.items() if cond == "plan"]
+    if plans:
+        log(f"plan responses without notes: {np.mean([not wrote_notes(x) for x in plans]):.3f}")
     for s in diffs:
         if s["query_type"] == "all" and s["metric"] == "imp_f1":
             log(f"{s['method']:5} - {s['versus']:5} IMP-F1 {s['diff']:+.3f} [{s['diff_lo']:+.3f}, {s['diff_hi']:+.3f}]")
@@ -305,10 +308,12 @@ def exp5_plan(d):
     gens = {(r["test_id"], r["cond"], r["task"]): r for p in sorted((d / "gen").glob("*.jsonl")) for r in read_jsonl(p)}
     rows = []
     for c in EXPR:
-        part = [final_answer(r["response"]) is None for (_, cond, _), r in gens.items() if cond == c]
+        part = [r["response"] for (_, cond, _), r in gens.items() if cond == c]
         if part:
-            rows.append(dict(condition=c, n=len(part), no_answer_line=float(np.mean(part))))
-            log(f"{c:12} without the answer line (counted as fail): {rows[-1]['no_answer_line']:.3f}")
+            rows.append(dict(condition=c, n=len(part), no_answer_line=float(np.mean([final_answer(x) is None for x in part])),
+                             no_notes=float(np.mean([not wrote_notes(x) for x in part]))))
+            log(f"{c:12} without the answer line (counted as fail): {rows[-1]['no_answer_line']:.3f}, "
+                f"without notes: {rows[-1]['no_notes']:.3f}")
     save(d / "no_answer_line.csv", rows)
 
 

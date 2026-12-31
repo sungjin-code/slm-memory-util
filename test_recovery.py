@@ -301,6 +301,8 @@ def test_plan():
     run_dir = common.RUN / "exp5_plan_slm-x"
     assert common.final_answer("- likes x\n### Answer\nB") == "B" == common.final_answer("x\n**Answer:** B")
     assert common.final_answer("answer this: B") is None
+    assert common.wrote_notes("### Notes\n- likes x\n### Answer\nB")
+    assert not any(map(common.wrote_notes, ("### Answer\nB", "### Notes\n\n### Answer\nB", "- likes x")))
 
     def fake(run, pending, total, gen_dir, gpus):
         jobs = e2.dataset_jobs()
@@ -319,7 +321,7 @@ def test_plan():
     try:
         e2.main("slm", "plan")
         assert c.n == 3 * 3  # t_P1_a has no answer line: failed without a judge call
-        assert "no_answer_line" in (run_dir / "no_answer_line.csv").read_text()
+        assert "no_notes" in (run_dir / "no_answer_line.csv").read_text()
     finally:
         e2.supervise = real
         os.environ["DATASET"] = "knowact"

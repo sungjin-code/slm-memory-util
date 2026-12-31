@@ -401,7 +401,15 @@ tail -f run_exp5.out     # "READY"가 나오면 Ctrl+C 후 접속을 끊어도 �
 기준선의 `RUN_NAME`은 `PLAN_RUN`(기본 `run2`)과 `TRANSFER_RUN`(기본 `run1`)으로 바꿉니다. `.env`는 고치지 않아도 됩니다. exp4를 `stop`으로 멈춰도 끝난 것으로 보고 exp5를 시작합니다. 직접 실행할 때도 `RUN_NAME=run1 bash run.sh exp5-slm-transfer`처럼 한 번만 바꿀 수 있습니다.
 
 - **setup 로그:** `preference groups:`의 이름이 선호를 설명하는지, `instances whose group names contain an implicit gold value`가 0에 가까운지 보세요. 아니면 `gold`를 해석할 수 없습니다.
-- **시험 실행:** `gen/`의 `plan` 응답에 정리 목록과 `### Answer` 줄이 있는지 확인하세요. KnowAct에서는 이 줄이 없으면 실패로 처리합니다. 비율은 `no_answer_line.csv`에 남으며, 높으면 `plan`과 `hint`를 비교할 수 없습니다.
+- **시험 실행:** `gen/`의 `plan` 응답이 `### Notes`와 정리 목록, `### Answer` 순서인지 확인하세요. KnowAct는 로그의 `without notes`(`no_answer_line.csv`의 `no_notes`)로도, Transfer는 로그의 `plan responses without notes`로 봅니다. 이 비율이 높으면 `plan` 조건이 성립하지 않아 `hint`와 비교할 수 없습니다. KnowAct에서는 `### Answer` 줄이 없으면 실패로 처리합니다.
+- **프롬프트 변경(2026-12-31):** 이전 `plan`은 거의 모든 응답이 목록 없이 `### Answer`로 시작해 다시 돌려야 합니다. 설정이 달라 같은 폴더에는 이어 쓸 수 없으므로, 이전 결과를 `RUN_NAME` 밖으로 옮긴 뒤 실행합니다(`note`, `gold`도 함께 다시 생성합니다).
+
+```bash
+cd ../../data/sungjin/results
+mkdir -p old_exp5
+mv run2/exp5_plan_* old_exp5/        # exp5-slm을 돌린 RUN_NAME
+mv run1/exp5_transfer_* old_exp5/    # exp5-slm-transfer를 돌린 RUN_NAME
+```
 - **분량:** KnowAct는 답변 3,000건과 판정 API 3,000회. Transfer는 메모 1,376건과 답변 4,128건이며 API를 쓰지 않습니다.
 - **결과:** `results/<RUN_NAME>/exp5_plan_<모델>/`, `exp5_transfer_<모델>/`의 `metrics.csv`와 `differences.csv`. P1은 `plan` − `hint`, P2는 `gold` − `note`로 판정합니다.
 

@@ -134,15 +134,20 @@ APPLY = ("\n\nBefore you answer, go through the notes one by one and decide whet
 
 # ── Exp 5: is it planning? The same inference as recall, but asked for inside the answering call. ──
 
-PLAN = ("\n\nBefore you answer, write down what the earlier conversation tells you about the user that is relevant to this "
-        "request: preferences, habits, health, experiences and circumstances, including what is only mentioned in passing "
-        "and what can reasonably be inferred from what the user says. Then write a line containing only \"### Answer\", "
-        "followed by your response. Only the text after that line is shown to the user.")
+# "Before you answer, write down ..." did not work: the model took its thinking for "before" and started the reply at
+# "### Answer". So the reply itself must begin with the list.
+PLAN = ("\n\nYour reply must have two parts, both written in the reply itself, not only in your thinking. Begin the reply "
+        "with a line containing only \"### Notes\", and under it list what the earlier conversation tells you about the user "
+        "that is relevant to this request: preferences, habits, health, experiences and circumstances, including what is "
+        "only mentioned in passing and what can reasonably be inferred from what the user says. Then write a line "
+        "containing only \"### Answer\", followed by your response. The response must make sense without the notes.")
 ONLY_JSON = "Output only the JSON."
 assert ONLY_JSON in mpt.SYSTEM
-PLAN_CALL = mpt.SYSTEM.replace(ONLY_JSON, "Before the call, write down what the memory tells you about the user that is "
-                               "relevant to this request, including what can reasonably be inferred. Then write a line "
-                               "containing only \"### Answer\", followed by the JSON and nothing else.")
+PLAN_CALL = mpt.SYSTEM.replace(ONLY_JSON, "Your reply must have two parts, both written in the reply itself, not only in "
+                               "your thinking. Begin the reply with a line containing only \"### Notes\", and under it list "
+                               "what the memory tells you about the user that is relevant to this request, including what can "
+                               "reasonably be inferred. Then write a line containing only \"### Answer\", followed by the JSON "
+                               "and nothing else.")
 
 
 # ── OpenAI API ──
