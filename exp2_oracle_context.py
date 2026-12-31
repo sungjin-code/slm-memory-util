@@ -687,7 +687,8 @@ def main(backbone, dataset="knowact"):
             os.environ["WORKER_MODEL"] = wm  # inherited by the GPU workers
             gpus = os.environ["GPU_IDS"].split(",")
             if dataset == "planner":  # leftover GPUs stay idle
-                os.environ["WORKER_SPLIT"] = "1"
+                if PLANNER_GPUS > 1:  # a model that fits on one GPU keeps batching
+                    os.environ["WORKER_SPLIT"] = "1"
                 gpus = [",".join(gpus[i:i + PLANNER_GPUS]) for i in range(0, len(gpus) - PLANNER_GPUS + 1, PLANNER_GPUS)]
             left = supervise(run, lambda: gen_pending(keys), len(keys), gen_dir, gpus)
             os.environ.pop("WORKER_MODEL")

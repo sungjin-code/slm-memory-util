@@ -424,7 +424,7 @@ KnowAct Act에서 `PLANNER_MODEL`(Qwen3-32B)이 무엇을 찾을지 계획하고
 
 plan의 효과를 따로 보려고, plan 없이 32B가 청크와 요청만 보고 추출하는 `recall_big`도 함께 돌립니다.
 
-**32B는 batch 없이 GPU 여러 장에 나눠 올립니다.** worker 하나가 `PLANNER_GPUS`장(기본 4, 24GB 기준)을 함께 쓰고 프롬프트를 하나씩 생성합니다. `GPUS`가 8장이면 worker 2개, 남는 GPU는 쉽니다. 1.7B 답변 단계는 기존처럼 GPU당 worker 1개에 batch를 씁니다. 모델이 GPU에 다 안 올라가면 CPU로 넘기지 않고 `FATAL`로 끝납니다. `.env`에서 바꿉니다.
+**32B는 batch 없이 GPU 여러 장에 나눠 올립니다.** worker 하나가 `PLANNER_GPUS`장(기본 4, 24GB 기준)을 함께 쓰고 프롬프트를 하나씩 생성합니다. `GPUS`가 8장이면 worker 2개, 남는 GPU는 쉽니다. 1.7B 답변 단계는 기존처럼 GPU당 worker 1개에 batch를 씁니다. 모델이 GPU에 다 안 올라가면 CPU로 넘기지 않고 `FATAL`로 끝납니다. `Qwen3-8B`처럼 GPU 한 장에 들어가는 모델은 `PLANNER_GPUS=1`로 두면 GPU당 worker 1개에 batch를 씁니다. `.env`에서 바꿉니다.
 
 ```
 PLANNER_MODEL=Qwen/Qwen3-32B   # 가중치 약 65GB (다운로드 디스크도 그만큼 필요)
