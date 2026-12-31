@@ -3,7 +3,7 @@
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")"
 die() { echo "error: $*" >&2; exit 1; }
-usage() { echo "usage: ./run.sh build|test|check|judge-check|setup|models|exp1|exp2-slm|exp1-mpt|exp2-slm-mpt|exp1-memorycode|exp2-slm-memorycode|exp3-slm|exp4-slm|exp5-slm|exp5-slm-transfer|analyze|status|logs <name>|stop <name|all>"; exit 1; }
+usage() { echo "usage: ./run.sh build|test|check|judge-check|setup|models|exp1|exp2-slm|exp1-mpt|exp2-slm-mpt|exp1-memorycode|exp2-slm-memorycode|exp3-slm|exp4-slm|exp5-slm|exp5-slm-transfer|exp6-slm|analyze|status|logs <name>|stop <name|all>"; exit 1; }
 
 cmd=${1:-}; [ -n "$cmd" ] || usage
 ENV_FILE=${ENV_FILE:-.env}
@@ -93,15 +93,15 @@ exp2-slm-memorycode)  # one GPU
     need_gpus
     extra=(-e "WORKER_THREADS=$CPUS")
     start "$cmd" "$CPUS" "${GPUS%%,*}" python exp2_oracle_context.py slm memorycode ;;
-exp2-slm | exp2-slm-mpt | exp3-slm | exp4-slm | exp5-slm | exp5-slm-transfer)  # one worker per GPU
-    case $cmd in exp2-slm) data=() ;; exp2-slm-mpt) data=(mpt) ;; exp3-slm) data=(act) ;; exp4-slm) data=(notes) ;; exp5-slm) data=(plan) ;; exp5-slm-transfer) data=(transfer) ;; esac
+exp2-slm | exp2-slm-mpt | exp3-slm | exp4-slm | exp5-slm | exp5-slm-transfer | exp6-slm)  # one worker per GPU
+    case $cmd in exp2-slm) data=() ;; exp2-slm-mpt) data=(mpt) ;; exp3-slm) data=(act) ;; exp4-slm) data=(notes) ;; exp5-slm) data=(plan) ;; exp5-slm-transfer) data=(transfer) ;; exp6-slm) data=(planner) ;; esac
     [ "$cmd" = exp2-slm-mpt ] || [ "$cmd" = exp5-slm-transfer ] || [ -n "${OPENAI_API_KEY:-}" ] ||  # MPT needs no API key
         echo "warning: OPENAI_API_KEY is empty, so judging will stop after generation" >&2
     need_gpus
     if [ "$cmd" = exp4-slm ] && [ ! -f "$ROOT/results/$RUN_NAME/exp3_act_${SLM_MODEL##*/}/judge.jsonl" ]; then
         echo "warning: no exp3 results under RUN_NAME=$RUN_NAME, so exp4 has no baseline. Stop it and fix RUN_NAME if exp3 ran under another name." >&2
     fi
-    base= ; case $cmd in exp5-slm) base=exp3_act_${SLM_MODEL##*/}/judge.jsonl ;; exp5-slm-transfer) base=exp2_mpt_${SLM_MODEL##*/}/config.json ;; esac
+    base= ; case $cmd in exp5-slm | exp6-slm) base=exp3_act_${SLM_MODEL##*/}/judge.jsonl ;; exp5-slm-transfer) base=exp2_mpt_${SLM_MODEL##*/}/config.json ;; esac
     if [ -n "$base" ] && [ ! -f "$ROOT/results/$RUN_NAME/$base" ]; then
         echo "warning: $base not found under RUN_NAME=$RUN_NAME, so $cmd has no baseline. Stop it and fix RUN_NAME if that run used another name." >&2
     fi
@@ -128,6 +128,7 @@ status)  # only what is running now; if nothing is, the one started last
             exp4-slm) d=exp4_notes_$m ;;
             exp5-slm) d=exp5_plan_$m ;;
             exp5-slm-transfer) d=exp5_transfer_$m ;;
+            exp6-slm) d=exp6_planner_$m ;;
             *) d= ;;  # setup, models: no progress file
         esac
         f=$ROOT/results/$RUN_NAME/$d/status.json
@@ -137,7 +138,7 @@ status)  # only what is running now; if nothing is, the one started last
 logs) tail -n 50 -f "$LOGS/${2:?name}.log" ;;
 stop)
     if [ "${2:?name}" = all ]; then  # only the containers of this project, not every sungjin_* one
-        for n in setup models exp1 exp1-mpt exp1-memorycode exp2-slm exp2-slm-mpt exp2-slm-memorycode exp3-slm exp4-slm exp5-slm exp5-slm-transfer; do
+        for n in setup models exp1 exp1-mpt exp1-memorycode exp2-slm exp2-slm-mpt exp2-slm-memorycode exp3-slm exp4-slm exp5-slm exp5-slm-transfer exp6-slm; do
             [ -z "$(docker ps -q -f "name=^$PREFIX$n\$")" ] || docker stop "$PREFIX$n"
         done
     else docker stop "$PREFIX$2"; fi ;;

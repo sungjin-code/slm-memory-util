@@ -122,7 +122,7 @@ GPUS=6,7   # nvidia-smi 순서의 0~7
 CPUS=2     # 컨테이너당 코어 상한 (docker --cpus)
 ```
 
-`exp2-*`, `exp3-slm`, `exp4-slm`은 GPU당 worker 1개를 띄우고, `exp1*`과 `exp2-slm-memorycode`는 첫 번째 GPU만 씁니다. 한 번만 바꾸려면 `GPUS=4 CPUS=4 bash run.sh exp1`처럼 앞에 붙입니다. 같은 GPU를 쓰는 실험은 동시에 돌리지 마세요. `setup`, `test`, `analyze`는 CPU 2개입니다.
+`exp2-*`, `exp3-slm` ~ `exp6-slm`은 GPU당 worker 1개를 띄우고, `exp1*`과 `exp2-slm-memorycode`는 첫 번째 GPU만 씁니다. 한 번만 바꾸려면 `GPUS=4 CPUS=4 bash run.sh exp1`처럼 앞에 붙입니다. 같은 GPU를 쓰는 실험은 동시에 돌리지 마세요. `setup`, `test`, `analyze`는 CPU 2개입니다.
 
 예전 `.env`를 쓰고 있다면 `EXP*_GPUS`, `EXP*_CPUS`를 지우고 위 두 줄을 넣어야 합니다.
 
@@ -405,15 +405,61 @@ tail -f run_exp5.out     # "READY"가 나오면 Ctrl+C 후 접속을 끊어도 �
 - **프롬프트 변경(2026-12-31):** 이전 `plan`은 거의 모든 응답이 목록 없이 `### Answer`로 시작해 다시 돌려야 합니다. 설정이 달라 같은 폴더에는 이어 쓸 수 없으므로, 이전 결과를 `RUN_NAME` 밖으로 옮긴 뒤 실행합니다(`note`, `gold`도 함께 다시 생성합니다).
 
 ```bash
-cd ../../data/sungjin/results
-mkdir -p old_exp5
-mv run2/exp5_plan_* old_exp5/        # exp5-slm을 돌린 RUN_NAME
-mv run1/exp5_transfer_* old_exp5/    # exp5-slm-transfer를 돌린 RUN_NAME
+# 결과 폴더는 docker를 통해서만 옮길 수 있습니다. run1은 각 실험을 돌린 RUN_NAME으로 바꾸세요.
+docker run --rm --user "$(id -u):$(id -g)" -v "$PWD/../../data/sungjin:/data" --entrypoint sh knowact -c \
+  'cd /data/results && mkdir -p old_exp5 && mv run1/exp5_plan_* run1/exp5_transfer_* old_exp5/'
 ```
 - **분량:** KnowAct는 답변 3,000건과 판정 API 3,000회. Transfer는 메모 1,376건과 답변 4,128건이며 API를 쓰지 않습니다.
 - **결과:** `results/<RUN_NAME>/exp5_plan_<모델>/`, `exp5_transfer_<모델>/`의 `metrics.csv`와 `differences.csv`. P1은 `plan` − `hint`, P2는 `gold` − `note`로 판정합니다.
 
-## 12. API 호출량
+## 12. 8B plan·추출 + 1.7B 답변 실험 (exp6)
+
+KnowAct Act에서 `NOTE_MODEL`(Qwen3-8B)이 무엇을 찾을지 계획하고 선호를 추출한 뒤, `SLM_MODEL`(Qwen3-1.7B)은 마지막 답변만 씁니다.
+
+| 단계 | 모델 | 보는 것 | `gen/`의 task |
+|---|---|---|---|
+| 1. plan | 8B | 요청만 | `planner_note` (테스트당 1회) |
+| 2. 선호 추출 | 8B | 청크 + 요청 + plan | `plan_big_note` |
+| 3. 답변 | 1.7B | 청크 + exp3 `hint` 지시 + 추출 결과 | `plan_big` |
+
+plan의 효과를 따로 보려고, plan 없이 8B가 청크와 요청만 보고 추출하는 `recall_big`도 함께 돌립니다.
+
+**exp5의 실패를 반복하지 않기 위한 설계:** exp5는 답하는 호출 안에서 "먼저 정리하라"고 지시했고, 1.7B는 거의 항상 정리를 건너뛰었습니다. 여기서는 단계마다 별도 호출이고 앞 단계의 출력을 코드가 다음 프롬프트에 넣습니다. 그래서 건너뛸 수 없고, 비었는지는 `notes.csv`로 확인합니다. judge는 3단계의 답변만 봅니다.
+
+```bash
+git pull
+bash run.sh build
+bash run.sh test
+bash run.sh models        # NOTE_MODEL (10절, 24GB GPU 권장)
+bash run.sh judge-check
+
+LIMIT=5 bash run.sh exp6-slm   # 시험 실행: 8B 호출 35건, 답변 30건
+bash run.sh logs exp6-slm      # "== finished"가 나오면 Ctrl+C
+```
+
+시험 실행 뒤에는 로그의 `empty or None`, `truncated` 비율과 plan·추출 내용을 확인합니다. plan이 요청에 대한 답이거나 지나치게 일반적이면 프롬프트를 고치고 `exp6_planner_<모델>/` 폴더를 옮긴 뒤 다시 시작합니다(5절의 설정 확인 때문). 결과 폴더는 docker를 통해서만 옮길 수 있습니다(11절).
+
+```bash
+grep -hE '"(planner|plan_big)_note"' ../../data/sungjin/results/run2/exp6_planner_Qwen3-1.7B/gen/*.jsonl | head -6
+bash run.sh exp6-slm           # 본 실행. 시험 실행분은 이어서 씁니다
+```
+
+- **`RUN_NAME`은 exp3를 돌린 것과 같아야 합니다.** `hint`, `recall`, `extract`, `gold`를 `exp3_act_<모델>/`에서 읽습니다.
+- **분량:** 8B 호출 7,000건(plan 1,000, 추출 6,000), 1.7B 답변 6,000건, 판정 API 6,000회. 8B 시간은 시험 실행의 `latency`로 가늠하세요.
+- **결과:** `results/<RUN_NAME>/exp6_planner_<모델>/`의 `metrics.csv`, `differences.csv`, `notes.csv`.
+
+| 비교 | 알 수 있는 것 |
+|---|---|
+| `plan_big` − `recall_big` | plan 단계의 효과 (둘 다 8B가 청크와 요청을 봄) |
+| `recall_big` − `recall` | 추출 모델을 1.7B에서 8B로 바꾼 효과 |
+| `plan_big` − `hint` | 전체 파이프라인의 효과 |
+| `gold` − `plan_big` | 남은 차이 |
+
+이 `plan`은 `FAILURE_ANALYSIS.md`의 `plan` 조건(같은 모델, 한 번의 호출)이 아니므로 P1 판정에는 쓰지 않습니다.
+
+## 13. API 호출량
+
+`exp6-slm`은 판정에 6,000회를 씁니다.
 
 `exp5-slm`은 판정에 3,000회를 씁니다.
 

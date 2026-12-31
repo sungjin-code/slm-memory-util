@@ -327,6 +327,40 @@ def test_plan():
         os.environ["DATASET"] = "knowact"
 
 
+def test_planner():
+    """Exp 6: plans, then extraction, then answers; only the notes use NOTE_MODEL and only plan_big sees the plan."""
+    run_dir = common.RUN / "exp6_planner_slm-x"
+    seen, prompts = [], {}
+
+    def fake(run, pending, total, gen_dir, gpus):
+        jobs = e2.dataset_jobs()
+        for k in pending():
+            seen.append((k, os.environ.get("WORKER_MODEL")))
+            prompts[k] = "\n".join(m["content"] for m in jobs.messages(k))
+            Jsonl(gen_dir / "gpu0.jsonl").write(e2.as_row(k, response=f"{k[2]} of {k[0]} {k[1]}", finish_reason="stop"))
+        return 0
+    real, e2.supervise, os.environ["GPU_IDS"] = e2.supervise, fake, "0"
+    e2._client = c = FakeClient()
+    try:
+        e2.main("slm", "planner")
+        tasks = [k[2] for k, _ in seen]
+        assert len(seen) == 4 + 4 * 3 * 4 and c.n == 4 * 3 * 2
+        assert tasks[:4] == ["planner_note"] * 4 and tasks[16:28] == ["plan_big_note"] * 12
+        assert all(w == (e2.NOTE_MODEL if k[2].endswith("_note") else None) for k, w in seen)
+        plan = prompts["t_P2_b", "all", "planner_note"]
+        assert "plan P2_b" in plan and "about P2_b" not in plan  # the planner sees the request only
+        a, b = (prompts["t_P2_b", "incidental", f"{m}_note"] for m in ("recall_big", "plan_big"))
+        assert "planner_note of t_P2_b all" in b and "planner_note" not in a and "about P2_b" in a and "about P2_b" in b
+        for m in ("recall_big", "plan_big"):
+            assert f"{m}_note of t_P2_b incidental" in prompts["t_P2_b", "incidental", m]
+        assert "planner_note,4" in (run_dir / "notes.csv").read_text()
+        e2.main("slm", "planner")
+        assert len(seen) == 52 and c.n == 24
+    finally:
+        e2.supervise = real
+        os.environ["DATASET"] = "knowact"
+
+
 def test_transfer():
     """Exp 5 MPT: runs after test_mpt, whose data and exp2_mpt results it reuses."""
     import mpt

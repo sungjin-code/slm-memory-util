@@ -317,6 +317,26 @@ def exp5_plan(d):
     save(d / "no_answer_line.csv", rows)
 
 
+def exp6(d):
+    """NOTE_MODEL notes with and without a plan, against the exp3 run beside it (all notes by SLM_MODEL there).
+    notes.csv shows whether the steps actually wrote something."""
+    exp3(d, ["hint", "recall", "extract", "gold", "recall_big", "plan_big"],
+         [("plan_big", "recall_big"), ("recall_big", "recall"), ("plan_big", "hint"), ("gold", "plan_big")],
+         EXPR, ("recall_big_note", "plan_big_note"), [("exp3_act_", ("hint", "recall", "extract", "gold"))])
+    gens = {(r["test_id"], r["cond"], r["task"]): r for p in sorted((d / "gen").glob("*.jsonl")) for r in read_jsonl(p)}
+    rows = []
+    for task in ("planner_note", "recall_big_note", "plan_big_note"):
+        part = [r for k, r in gens.items() if k[2] == task]
+        if part:
+            rows.append(dict(task=task, n=len(part),
+                             empty_or_none=float(np.mean([r["response"].strip().strip(".").lower() in ("", "none")
+                                                          for r in part])),
+                             truncated=float(np.mean([r["finish_reason"] == "length" for r in part]))))
+            log(f"{task:16} n={len(part)} empty or None: {rows[-1]['empty_or_none']:.3f}, "
+                f"truncated: {rows[-1]['truncated']:.3f}")
+    save(d / "notes.csv", rows)
+
+
 def exp3(d, methods=METHODS, pairs=DIFFS, conds=EXPR, notes=("recall_note", "extract_note"), bases=(("exp2_", None),)):
     """Act pass rate of each method, and paired differences on the same tests. The no-help baseline is read from the
     exp2 run beside it, if that one used the same model, generation settings and judge."""
@@ -376,6 +396,7 @@ def main():
              exp3 if d.name.startswith("exp3_act_") else
              exp5_plan if d.name.startswith("exp5_plan_") else
              exp5_transfer if d.name.startswith("exp5_transfer_") else
+             exp6 if d.name.startswith("exp6_planner_") else
              exp4 if d.name.startswith("exp4_notes_") else exp2)(d)
 
 

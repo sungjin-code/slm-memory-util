@@ -16,6 +16,9 @@ Usage: exp2_oracle_context.py {gpt|slm}     (slm-worker is internal: one process
                                             about the user, then answers, see PlanJobs; results in exp5_plan_<model>/
        exp2_oracle_context.py slm transfer  Exp 5 on MPT Preference Transfer: plan / note / gold, see TransferJobs;
                                             no judge; results in exp5_transfer_<model>/
+       exp2_oracle_context.py slm planner   Exp 6 (KnowAct Act only): NOTE_MODEL plans what to look for and extracts the
+                                            preferences, SLM_MODEL only answers, see PlannerJobs; results in
+                                            exp6_planner_<model>/
 
 Conditions: explicit / incidental / inferential. The oracle chunk (the one carrying the target preference) is
             prepended as chat history, then the Know question / Act scenario. No zero-memory baseline is run.
@@ -269,6 +272,10 @@ class ActJobs(Jobs):
     def note_model(self, key):
         return SLM
 
+    def stage(self, key):
+        """Notes of a later stage are generated after all of the earlier ones."""
+        return 0
+
     def note(self, key):
         if key[2].startswith("gold"):
             return self.tests[key[0]]["preference_text"]
@@ -321,6 +328,64 @@ class PlanJobs(ActJobs):
         return final_answer(response) or ""
 
 
+# ── Exp 6: NOTE_MODEL plans and extracts, SLM_MODEL answers. ──
+
+# Exp 5 showed that a plan asked for inside another call is simply skipped. So the plan is a call of its own, and the
+# code puts it into the extraction prompt. It sees only the request, so it cannot carry anything about the user.
+PLANNER_PROMPT = """A user sends this request to their personal assistant:
+
+<request>
+{request}
+</request>
+
+The assistant has records of earlier conversations with this user but has not read them yet. Plan what to look for in them: which facts about the user would change what a good response recommends, avoids or emphasizes? Think broadly, including facts the user would not think to mention when making this request.
+
+Output only a list, one kind of information per line. Do not answer the request."""
+PLAN_GUIDE = """
+These are things worth looking for, listed before reading the conversation:
+
+<checklist>
+{plan}
+</checklist>
+
+Check the conversation for each of them, including indirect clues such as something mentioned in passing. The checklist is only a guide: also list relevant facts that it does not cover, and never state something just because it is on the checklist.
+"""
+
+
+class PlannerJobs(ActJobs):
+    """Exp 6. A key is (test_id, cond, method); the answer is SLM_MODEL's with exp3's hint and a note by NOTE_MODEL:
+      recall_big : the note is written from the chunk and the request (exp3 recall, larger note model)
+      plan_big   : the same prompt plus a checklist that NOTE_MODEL wrote beforehand from the request alone
+    The request does not depend on the expression type, so there is one plan per test: (test_id, "all", "planner_note")."""
+
+    methods, notes = ["recall_big", "plan_big"], ("recall_big", "plan_big")
+
+    def __init__(self, tests):
+        super().__init__(tests)
+        self.note_keys = [(i, "all", "planner_note") for i in self.tests] + self.note_keys
+
+    def note_model(self, key):
+        return NOTE_MODEL
+
+    def stage(self, key):
+        return int(key[2] == "plan_big_note")  # needs the plans
+
+    def messages(self, key):
+        if key[2] == "planner_note":
+            return [{"role": "user", "content": PLANNER_PROMPT.format(request=self.tests[key[0]]["act_test"]["scenario"])}]
+        system, *hist, query = Jobs.messages(self, key)
+        if not key[2].endswith("_note"):
+            return [{"role": "system", "content": SYSTEM_PROMPT + HINT + NOTE.format(note=self.note(key))}, *hist, query]
+        request = NOTE_REQUEST.format(request=query["content"])
+        if key[2] == "plan_big_note":
+            if self.gens is None:
+                self.gens = load_gen(RUN / run_name(SLM) / "gen")
+            request += PLAN_GUIDE.format(plan=self.gens[key[0], "all", "planner_note"]["response"] or "None")
+        return [{"role": "user", "content": NOTE_PROMPT.format(
+            conversation="\n\n".join(f"{m['role'].capitalize()}: {m['content']}" for m in hist),
+            request=request, focus=NOTE_FOCUS)}]
+
+
 class MPTJobs:
     """Same generation path as KnowAct; the key is (instance_id, cond, "call")."""
 
@@ -353,6 +418,9 @@ class TransferJobs(MPTJobs):
 
     def note_model(self, key):
         return SLM
+
+    def stage(self, key):
+        return 0
 
     def messages(self, key):
         inst = self.insts[key[0]]
@@ -390,12 +458,14 @@ def dataset_jobs():
     return (MPTJobs() if dataset == "mpt" else MemoryCodeJobs() if dataset == "memorycode" else
             ActJobs(load_tests()) if dataset == "act" else
             NoteJobs(load_tests()) if dataset == "notes" else PlanJobs(load_tests()) if dataset == "plan" else
-            TransferJobs() if dataset == "transfer" else Jobs(load_tests()))
+            TransferJobs() if dataset == "transfer" else PlannerJobs(load_tests()) if dataset == "planner" else
+            Jobs(load_tests()))
 
 
 def run_name(model):
     prefix = {"mpt": "exp2_mpt_", "memorycode": "exp2_memorycode_", "act": "exp3_act_", "notes": "exp4_notes_",
-              "plan": "exp5_plan_", "transfer": "exp5_transfer_"}.get(os.environ.get("DATASET"), "exp2_")
+              "plan": "exp5_plan_", "transfer": "exp5_transfer_",
+              "planner": "exp6_planner_"}.get(os.environ.get("DATASET"), "exp2_")
     return prefix + model.split("/")[-1]
 
 
@@ -533,7 +603,7 @@ def supervise(run, pending, total, gen_dir, gpus, spawn=spawn_worker, poll=30):
 
 def main(backbone, dataset="knowact"):
     os.environ["DATASET"] = dataset  # inherited by the GPU workers
-    is_mpt, is_code, is_act = dataset == "mpt", dataset == "memorycode", dataset in ("act", "notes", "plan")
+    is_mpt, is_code, is_act = dataset == "mpt", dataset == "memorycode", dataset in ("act", "notes", "plan", "planner")
     is_transfer = dataset == "transfer"
     model = GPT if backbone == "gpt" else SLM
     run = Run(run_name(model))
@@ -563,6 +633,14 @@ def main(backbone, dataset="knowact"):
         run.check_config(dict(model=model, generation=params, dataset="plan", judge_model=JUDGE, judge_params=JUDGE_PARAMS,
                               prompts=hashlib.sha256("|".join((SYSTEM_PROMPT, HINT, PLAN, ACT_JUDGE)).encode())
                               .hexdigest()[:16]))
+    elif dataset == "planner":
+        g2 = read_json(Path(model_path(NOTE_MODEL)) / "generation_config.json")
+        run.check_config(dict(model=model, generation=params, dataset="planner", methods=jobs.methods,
+                              note_model=NOTE_MODEL, note_generation={k: g2.get(k) for k in ("do_sample", "temperature",
+                                                                                            "top_p", "top_k")},
+                              judge_model=JUDGE, judge_params=JUDGE_PARAMS, prompts=hashlib.sha256("|".join(
+                                  (SYSTEM_PROMPT, HINT, NOTE, NOTE_PROMPT, NOTE_REQUEST, NOTE_FOCUS, PLANNER_PROMPT,
+                                   PLAN_GUIDE, ACT_JUDGE)).encode()).hexdigest()[:16]))
     elif dataset == "notes":
         g2 = read_json(Path(model_path(NOTE_MODEL)) / "generation_config.json")
         run.check_config(dict(model=model, generation=params, dataset="notes", methods=NOTE_METHODS, conds=list(jobs.conds),
@@ -588,8 +666,9 @@ def main(backbone, dataset="knowact"):
         return [k for k in keys if k not in done]
 
     if is_act or is_transfer:  # the answers need the notes, so the notes must be complete first
-        for wm in dict.fromkeys(map(jobs.note_model, jobs.note_keys)):  # one set of workers per note-writing model
-            keys = [k for k in jobs.note_keys if jobs.note_model(k) == wm]
+        group = lambda k: (jobs.stage(k), jobs.note_model(k))
+        for g in sorted(dict.fromkeys(map(group, jobs.note_keys)), key=lambda g: g[0]):  # one set of workers per group
+            keys, wm = [k for k in jobs.note_keys if group(k) == g], g[1]
             os.environ["WORKER_MODEL"] = wm  # inherited by the GPU workers
             left = supervise(run, lambda: gen_pending(keys), len(keys), gen_dir, os.environ["GPU_IDS"].split(","))
             os.environ.pop("WORKER_MODEL")
@@ -637,7 +716,7 @@ def main(backbone, dataset="knowact"):
     left += run_pool(run, "judge", judge_pending, do_judge, Jsonl(jpath), API_WORKERS, len(judgeable))
 
     # ── Stage 3: metrics ──
-    {"act": analyze.exp3, "notes": analyze.exp4, "plan": analyze.exp5_plan}.get(dataset, analyze.exp2)(run.dir)
+    {"act": analyze.exp3, "notes": analyze.exp4, "plan": analyze.exp5_plan, "planner": analyze.exp6}.get(dataset, analyze.exp2)(run.dir)
     run.status("incomplete" if left else "finished", len(judgeable) - len(judge_pending()), len(jobs.keys))
     if left:
         raise Incomplete(f"{left} items failed, see {run.dir / 'errors.jsonl'}")
@@ -649,6 +728,6 @@ if __name__ == "__main__":
     if sys.argv[1:] == ["judge-check"]:
         entry(judge_check)
     if sys.argv[1:] not in (["gpt"], ["slm"], ["slm", "mpt"], ["slm", "memorycode"], ["slm", "act"], ["slm", "notes"],
-                            ["slm", "plan"], ["slm", "transfer"]):
-        sys.exit("usage: exp2_oracle_context.py {gpt|slm} | slm {mpt|memorycode|act|notes|plan|transfer}")
+                            ["slm", "plan"], ["slm", "transfer"], ["slm", "planner"]):
+        sys.exit("usage: exp2_oracle_context.py {gpt|slm} | slm {mpt|memorycode|act|notes|plan|transfer|planner}")
     entry(lambda: main(*sys.argv[1:]))
