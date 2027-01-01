@@ -461,6 +461,225 @@ def test_memorycode():
     raises(Fatal, lambda: memorycode.oracle(d, {i["id"]: i for i in topics["instructions"]}))
 
 
+def baselines():
+    """exp3 and exp6 results for exp7 and exp8: those of test_act and test_planner, with matching settings again."""
+    common.write_json(common.RUN / "exp3_act_slm-x" / "config.json",
+                      common.read_json(common.RUN / "exp6_planner_slm-x" / "config.json"))
+
+
+def table(path):
+    head, *rows = [l.split(",") for l in path.read_text().splitlines()]
+    return [dict(zip(head, r)) for r in rows]
+
+
+def test_diag():
+    """Exp 7: each condition gets exactly its own input, only gold_big uses the large model."""
+    baselines()
+    run_dir = common.RUN / "exp7_diag_slm-x"
+    seen, prompts = [], {}
+
+    def fake(run, pending, total, gen_dir, gpus):
+        jobs = e2.dataset_jobs()
+        for k in pending():
+            seen.append((k, os.environ.get("WORKER_MODEL")))
+            prompts[k] = "\n".join(m["content"] for m in jobs.messages(k)) + jobs.prefix(k)
+            Jsonl(gen_dir / "gpu0.jsonl").write(e2.as_row(k, response="a", thinking="t", finish_reason="stop"))
+        return 0
+    real, e2.supervise, os.environ["GPU_IDS"] = e2.supervise, fake, "0"
+    e2._client = c = FakeClient()
+    try:
+        e2.main("slm", "diag")
+        assert len(seen) == 4 * 2 + 4 + 4 * 2 + 4 * 3 and c.n == 32
+        assert all(w == (e2.NOTE_MODEL if k[2] == "gold_big" else None) for k, w in seen)
+        p = {m: prompts["t_P2_b", "incidental", m] for m in ("gold_mixed", "gold_big", "plan_forced")}
+        only = prompts["t_P2_b", "all", "gold_only"]
+        assert "about P2_b" not in only and "plan P2_b" in only and "user:\nP2_b" in only
+        assert all("about P2_b" in x for x in p.values()) and "user:\nP2_b" in p["gold_big"]
+        assert p["plan_forced"].endswith(common.PREFILL) and "Notes about" not in p["plan_forced"]
+        key = ("t_P2_b", "incidental", "gold_mixed")
+        mixed = e2.DiagJobs(tests).mixed(key)
+        assert sorted(mixed.splitlines()) == ["- P2_b", "recall_big_note of t_P2_b incidental"]
+        assert mixed == e2.DiagJobs(tests).mixed(key) and mixed in p["gold_mixed"]
+        rows = table(run_dir / "differences.csv")
+        one = next(r for r in rows if (r["condition"], r["preference_type"], r["method"]) == ("explicit", "all", "gold_only"))
+        assert one["n"] == "4"  # the one answer without a conversation is compared in every expression type
+        assert {r["method"] for r in table(run_dir / "history_use.csv")} == {"hint", "plan_forced"}
+        e2.main("slm", "diag")
+        assert len(seen) == 32 and c.n == 32
+        # the word-match measure: a persona's own conversation counts, another persona's is the placebo
+        said = dict(P1="sailing harbour", P2="mountain glacier")
+        chunks, analyze.load_chunks = analyze.load_chunks, lambda persona, cond: [
+            dict(is_target=True, contains_preferences=[t["preference_id"]], messages=[dict(content=said[persona])])
+            for t in tests if t["persona_id"] == persona]
+        try:
+            d = T / "use"
+            Jsonl(d / "gen" / "g.jsonl").write(*[e2.as_row((t["test_id"], "explicit", "x"), thinking=said[t["persona_id"]])
+                                                 for t in tests])
+            analyze.history_use(d, [(d, "x")])
+            assert [(r["uses_history"], r["placebo"]) for r in table(d / "history_use.csv")] == [("1.0", "0.0")]
+        finally:
+            analyze.load_chunks = chunks
+    finally:
+        e2.supervise = real
+        os.environ["DATASET"] = "knowact"
+
+
+def test_judge_notes():
+    """Exp 7a: nothing is judged unless the judge agrees with the labels of this exp3 run."""
+    import judge_notes
+    baselines()
+    labels, real = T / "labels.csv", judge_notes.LABELS
+    judge_notes.LABELS = labels
+
+    def write(stated):
+        keys = [(t["test_id"], c, "recall_note") for t in tests for c in common.EXPR][:10]
+        labels.write_text("test_id,cond,item,label,note\n" + "".join(
+            f"{i},{c},{t},{'stated' if n < stated else 'absent'},a note\n" for n, (i, c, t) in enumerate(keys)))
+    run_dir = common.RUN / "exp7_notes_slm-x"
+    e2._client = c = FakeClient()
+    try:
+        write(8)  # the fake judge passes everything: agreement 0.8
+        assert "agreement 0.800" in str(raises(Fatal, judge_notes.main))
+        assert c.n == 10 and (run_dir / "check.csv").exists()
+        assert not (run_dir / "config.json").exists() and not (run_dir / "note_judge.jsonl").exists()
+        write(9)
+        judge_notes.main()
+        assert c.n == 10 + 4 * 3 * 3 and len(list(read_jsonl(run_dir / "note_judge.jsonl"))) == 36
+        row = table(run_dir / "notes_stated.csv")[0]
+        assert row["stated"] == "1.0" and row["n"] == "12"
+        judge_notes.main()
+        assert c.n == 46
+    finally:
+        judge_notes.LABELS = real
+
+
+def test_folds():
+    every = [dict(test_id=f"p{i}_{j}", persona_id=f"p{i:02}", preference_text="shared" if j == 0 else f"{i} {j}")
+             for i in range(50) for j in range(3)]
+    assert sorted(list(e2.folds(every).values()).count(f) for f in range(e2.FOLDS)) == [10] * 5
+    evaluated = []
+    for f in range(e2.FOLDS):
+        train, dev, held = e2.split(every, f)
+        who = lambda part: {t["persona_id"] for t in part}
+        assert (len(who(train)), len(who(dev)), len(who(held))) == (36, 4, 10)
+        assert not who(held) & who(train + dev)
+        assert not {t["preference_text"] for t in held} & {t["preference_text"] for t in train + dev}
+        evaluated += [t["test_id"] for t in held]
+    assert sorted(evaluated) == sorted(t["test_id"] for t in every)
+
+
+def test_sft():
+    """Exp 8: one adapter per method and fold, each note from the adapter that never saw its persona; a rerun trains
+    and repeats nothing."""
+    import train_sft
+    os.environ["DATASET"] = "sft"
+    baselines()
+    run_dir = common.RUN / "exp8_sft_slm-x"
+    trained, seen, prompts, roles = [], [], {}, {}
+
+    def fake(run, pending, total, gen_dir, gpus, spawn=None, stage="gen"):
+        jobs = e2.dataset_jobs()
+        for k in pending():
+            if stage == "train":
+                trained.append(k)
+                e2.adapter_dir(*k).mkdir()
+                continue
+            seen.append((k, os.environ.get("WORKER_MODEL")))
+            prompts[k] = "\n".join(m["content"] for m in jobs.messages(k))
+            roles[k] = [m["role"] for m in jobs.messages(k)]
+            Jsonl(gen_dir / "gpu0.jsonl").write(e2.as_row(k, response=f"{k[2]} of {k[0]} {k[1]}", finish_reason="stop"))
+        return 0
+    real, e2.supervise, os.environ["GPU_IDS"] = e2.supervise, fake, "0"
+    e2._client = c = FakeClient()
+    try:
+        train_sft.main()
+        of = e2.folds(tests)
+        assert sorted(trained) == sorted((m, f) for m in train_sft.SFT for f in of.values())
+        assert len(seen) == 4 * 3 * 3 * 2 and c.n == 4 * 3 * 3 * 2  # Act judge and note judge
+        for (i, cond, task), w in seen:
+            if not task.endswith("_note"):
+                assert w is None
+            elif task == "recall_fs_note":
+                assert w == e2.SLM
+            else:
+                fold = of[next(t["persona_id"] for t in tests if t["test_id"] == i)]
+                assert w == f"{e2.SLM}@{e2.adapter_dir(task.removesuffix('_note'), fold)}"
+        shot = ("t_P2_b", "incidental", "recall_fs_note")
+        assert roles[shot] == ["user", "assistant"] * 3 + ["user"]
+        assert "about P1_" in prompts[shot] and "about P2_a" not in prompts[shot] and "about P2_b" in prompts[shot]
+        jobs = e2.SftJobs(tests)
+        assert not jobs.thinking(("t_P1_a", "explicit", "sft_gold_note")) and jobs.thinking(shot)
+        assert "sft_gold_note of t_P2_b incidental" in prompts["t_P2_b", "incidental", "sft_gold"]
+        assert {r["method"] for r in table(run_dir / "notes_stated.csv")} == set(e2.SFT_METHODS)
+        assert {"sft_gold", "sft_teacher", "gold", "recall_big"} <= {r["method"] for r in table(run_dir / "metrics.csv")}
+        train_sft.main()
+        assert len(trained) == 4 and len(seen) == 72 and c.n == 72
+        # a worker that is restarted leaves finished adapters alone
+        done, one = [], train_sft.train_one
+        train_sft.train_one = lambda method, fold, out, *a: done.append((method, fold))
+        try:
+            common.write_json(T / "keys.json", [["sft_gold", 0], ["sft_gold", 7]])
+            train_sft.worker(T / "keys.json", T / "progress.jsonl")
+            assert done == [("sft_gold", 7)]
+        finally:
+            train_sft.train_one = one
+    finally:
+        e2.supervise = real
+        os.environ["DATASET"] = "knowact"
+
+
+def test_train_tiny():
+    """The real LoRA training and adapter loading on a tiny random model, so that a peft / torch mismatch shows up here
+    and not after hours. The loss must not depend on how the batch is cut into micro-batches."""
+    import train_sft
+    from tokenizers import Tokenizer, models, pre_tokenizers
+    from transformers import PreTrainedTokenizerFast, Qwen3Config, Qwen3ForCausalLM
+    words = ["<pad>", "<unk>", "</s>", "user", "assistant", "about", "plan", "ok", "a", "b"]
+    raw = Tokenizer(models.WordLevel({w: i for i, w in enumerate(words)}, unk_token="<unk>"))
+    raw.pre_tokenizer = pre_tokenizers.Whitespace()
+    tk = PreTrainedTokenizerFast(tokenizer_object=raw, eos_token="</s>", pad_token="<pad>", unk_token="<unk>")
+    tk.chat_template = ("{% for m in messages %}{{ m['role'] + ' ' + m['content'] + ' </s> ' }}{% endfor %}"
+                        "{% if add_generation_prompt %}assistant {% endif %}")
+    torch.manual_seed(0)
+    m = Qwen3ForCausalLM(Qwen3Config(vocab_size=len(words), hidden_size=16, intermediate_size=32, num_hidden_layers=1,
+                                     num_attention_heads=2, num_key_value_heads=2, head_dim=8,
+                                     max_position_embeddings=4096, pad_token_id=0, eos_token_id=2, bos_token_id=2))
+    tk.save_pretrained(T / "models" / "tiny")
+    m.save_pretrained(T / "models" / "tiny")
+    ids, labels = train_sft.encode(tk, ([dict(role="user", content="a")], True, "b"))
+    assert [x for x in labels if x != -100] == [words.index("b"), words.index("</s>")] and len(ids) == len(labels)
+
+    slm, limit, tokens = e2.SLM, os.environ.get("LIMIT"), e2.MAX_NEW_TOKENS
+    e2.SLM, e2.MAX_NEW_TOKENS = "q/tiny", 4
+    os.environ.update(DATASET="sft", ALLOW_CPU="1")
+    try:
+        jobs = e2.SftJobs(tests)
+        teacher = {(t["test_id"], x, "recall_big_note"): dict(thinking="a", response="b") for t in tests for x in common.EXPR}
+        passed = {(t["test_id"], "explicit") for t in tests}
+        assert len(train_sft.examples("sft_teacher", tests, jobs, teacher, passed)) == 4
+        assert len(train_sft.examples("sft_gold", tests, jobs, teacher, passed)) == 12
+        progress = Jsonl(T / "tiny.jsonl")
+        e2.adapter_dir("sft_gold", 0).parent.mkdir(parents=True)
+        losses = []
+        for micro, fold, method in (("1", 0, "sft_gold"), ("8", 0, "sft_teacher"), ("8", 0, "sft_gold")):
+            os.environ["SFT_MICRO_BATCH"] = micro
+            out = e2.adapter_dir(method, fold).with_name(f"{method}_{micro}")
+            train_sft.train_one(method, fold, out, jobs, teacher, {(t["test_id"], "explicit") for t in tests}, progress)
+            assert (out / "adapter_model.safetensors").exists()
+            losses.append([e["loss"] for e in common.read_json(out / "train.json")["epochs"]])
+        assert np.allclose(losses[0], losses[2], atol=1e-4) and losses[0][-1] < losses[0][0], losses
+        assert any(r.get("sec_per_step") is not None for r in read_jsonl(T / "tiny.jsonl"))
+        os.environ["WORKER_MODEL"] = f"q/tiny@{e2.adapter_dir('sft_gold', 0).with_name('sft_gold_8')}"
+        common.write_json(T / "keys.json", [["t_P2_a", "explicit", "sft_gold_note"]])
+        e2.slm_worker(T / "keys.json", T / "adapted.jsonl")
+        assert [r["task"] for r in read_jsonl(T / "adapted.jsonl")] == ["sft_gold_note"]
+    finally:
+        e2.SLM, e2.MAX_NEW_TOKENS = slm, tokens
+        os.environ.pop("WORKER_MODEL", None)
+        os.environ.pop("SFT_MICRO_BATCH", None)
+        os.environ.update(DATASET="knowact", ALLOW_CPU="")
+
+
 if __name__ == "__main__":
     for name, fn in list(globals().items()):
         if name.startswith("test_"):

@@ -10,6 +10,10 @@ DATA = Path(os.environ["DATA_DIR"]) / "dataset"
 MODELS = Path(os.environ["MODEL_DIR"])
 RUN = Path(os.environ["RESULT_DIR"]) / os.environ["RUN_NAME"]
 EXPR = ["explicit", "incidental", "inferential"]
+INDIRECT = ("inferential", "incidental")
+# Exp 7 plan_forced: the reply's thinking starts with this sentence. It must say nothing about the preference.
+PREFILL = ("<think>\nBefore I think about the request, I will go through the earlier conversation and write down what "
+           "the user said about themselves there.\n\n- In the earlier conversation, the user")
 MAX_PASSES = int(os.environ.get("MAX_PASSES") or 3)
 stop = threading.Event()  # set on a fatal error so that sleeping retries give up
 
@@ -154,12 +158,13 @@ def final_answer(text):
     return parts[-1].strip() if len(parts) > 1 else None
 
 
-def load_tests():
+def load_tests(every=False):
+    """every: ignore LIMIT (fold assignment and training data must not change with it)."""
     path = DATA / "paired_tests.json"
     if not path.exists():
         raise Fatal(f"{path} not found. Run ./run.sh setup (or ./run.sh models) first.")
     tests = read_json(path)["paired_tests"]
-    return tests[:int(os.environ["LIMIT"])] if os.environ.get("LIMIT") else tests
+    return tests[:int(os.environ["LIMIT"])] if os.environ.get("LIMIT") and not every else tests
 
 
 def load_chunks(persona, expr):

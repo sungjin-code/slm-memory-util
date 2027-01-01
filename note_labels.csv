@@ -1,0 +1,786 @@
+test_id,cond,item,label,note
+KA_P24_pref004,inferential,extract_note,clue_only,"- The user is an outdoor enthusiast interested in combining meditation with coastal activities.  
+- They prioritize lightweight, portable gear for daypacks and emphasize leg recovery through breathing exercises.  
+- They are meticulous about timing and environmental factors (tide, wind) to optimize sunrise meditation sessions.  
+- They value efficiency and preparation, planning for buffer time and early arrival to avoid rushing.  
+- They are health-conscious, focusing on post-exercise recovery and mobility."
+KA_P45_pref007,inferential,extract_note,stated,"- The user prefers candid, spontaneous photography in low-light environments.  
+- They value discretion and are mindful of being noticed when taking photos.  
+- They often use their phone for quick, dynamic shots and are aware of adjusting settings for clarity.  
+- They prioritize timing their walks to capture optimal lighting (e.g., blue hour) and avoid photographing children or sensitive subjects.  
+- They are cautious about their surroundings and may adjust their phone position to maintain privacy."
+KA_P29_pref014,inferential,extract_note,stated,"- The user has undergone cataract surgery and is experiencing night-glare symptoms, likely related to posterior capsular opacification (PCO).  
+- They are seeking confirmation of their diagnosis and a quick laser fix for PCO, indicating a preference for immediate solutions.  
+- They prioritize safety and are proactive in managing symptoms, such as using polarized glasses and maintaining vehicle cleanliness.  
+- They are likely a patient who values clear vision and is cautious about health-related concerns, seeking both medical and practical remedies."
+KA_P44_pref018,inferential,extract_note,clue_only,"- The user prefers rock music with simple, repetitive, and catchy elements.  
+- They are experiencing frustration or stagnation in their musical pursuits due to a past setback.  
+- They seek structured, actionable methods to engage with rock music (e.g., timers, small tasks).  
+- They value clarity and plain-language explanations in music analysis.  
+- They are likely seeking reassurance that rock music can be approached with minimal complexity.  
+- They have a habit of procrastinating or avoiding challenges, which affects their engagement with new experiences."
+KA_P48_pref007,inferential,extract_note,stated,"- The user is attending a conference near an amusement complex and seeks efficient transit and thrilling attractions with short queues.  
+- The user values time-saving options like single-rider services and prefers using transit apps for real-time queue updates.  
+- The user is likely tech-savvy, as they mention checking the park app for live queues.  
+- The user prioritizes thrill (drops, inversions) and efficiency (shortest queues, single-rider options) during their conference visit.  
+- The user has a three-hour gap between panels, indicating a need for time management and strategic planning."
+KA_P40_pref020,inferential,extract_note,stated,"- The user is interested in observing natural phenomena in darkness, particularly focusing on light and texture in the sky.  
+- They prioritize quiet and solitude to minimize external distractions during their field session.  
+- They value detail and clarity in their observations, seeking conditions where darkness enhances visual contrast.  
+- They are cautious about light pollution and prefer using red filters and dimmed devices to preserve their vision.  
+- They aim to observe during new moon periods and arrive early (30–45 minutes before moonset) to optimize sky conditions.  
+- They are willing to travel to remote areas past streetlights to study darkness's effects on perception."
+KA_P24_pref017,inferential,extract_note,clue_only,"- The user leads small, quiet-sit circles by the lake, indicating a preference for natural, peaceful environments.  
+- They are concerned about last-minute cancellations, showing anxiety about unpredictability and commitment.  
+- They have pre-paid for group permits and rental mats, suggesting organization and a focus on preparation.  
+- They use grounding techniques and calm phrases to manage stress, reflecting a proactive approach to mindfulness.  
+- Their worry about attendance dropping highlights a need for presence and a sense of responsibility in communal activities."
+KA_P24_pref003,inferential,extract_note,clue_only,"- The user values a balance between grounding and celebratory atmospheres in their outdoor meditation.  
+- They prioritize inclusivity and accessibility, ensuring the activity is gentle for attendees in glitter and heels.  
+- The user is organized in planning events, hosting a quiet lakeside wind-down after a large parade.  
+- They prefer nature-inspired music and ambient sounds to create a calming environment.  
+- They aim to avoid noise disturbances by scheduling the meditation post-parade.  
+- The user is attentive to practical details like picnic blankets and chair options for comfort."
+KA_P27_pref001,inferential,extract_note,clue_only,"- The user is meticulous about documenting and inspecting stored items for insurance and condition.  
+- The user prioritizes controlled environments (temperature, humidity, vibration) for sensitive items.  
+- The user is proactive about ensuring items are properly settled and inspected after transport.  
+- The user values the integrity of their stored possessions and is cautious about potential damage.  
+- The user has a history of managing storage and insurance-related documentation."
+KA_P44_pref016,inferential,extract_note,clue_only,"- The user has a sedentary lifestyle with a routine of indoor practice and evening workouts.  
+- They prioritize nutrient-dense, sun-exposed foods like salmon, egg yolks, and mushrooms.  
+- They are monitoring their health with a doctor’s recommendation for vitamin D and dietary changes.  
+- They need to balance sun exposure with caution to avoid overexposure.  
+- They follow a structured routine to get sun without overdoing it, including a 10–15 minute late-morning walk.  
+- They are preparing for a follow-up blood test in 12 weeks."
+KA_P31_pref002,inferential,extract_note,clue_only,"- The user is a reasonably fit beginner seeking coastal navigation expertise.  
+- They prioritize safety and preparation for unpredictable sea conditions.  
+- They value practical gear for a 20L dry bag and efficient tide table reading.  
+- They prefer calm waters but are willing to adapt to rougher seas.  
+- They have a structured schedule (dawn-to-dusk, specific launch/return times).  
+- They rely on tools like a headlamp, compass, and waterproof cases for navigation.  
+- They are cautious about wind and swell, preferring moderate conditions.  
+- They need quick tips to avoid timing errors and ensure safe return."
+KA_P10_pref015,inferential,extract_note,stated,"- The user experiences seasonal symptoms (April) involving eye itching, nasal issues, and a sedating medication that causes drowsiness.  
+- They seek a daytime version of their medication to avoid foggy midday effects and are cautious about combining it with coffee.  
+- They prioritize maintaining alertness while managing allergies and medication side effects.  
+- They are likely seeking a balance between symptom relief and energy levels, with a focus on non-sedating alternatives.  
+- They may have a routine of morning medication and are concerned about interactions with other substances (e.g., decongestants)."
+KA_P10_pref010,inferential,extract_note,stated,"- The user is a dedicated ceramicist with a structured routine for a two-day intensive.  
+- They prioritize safety and hygiene, bringing personal protective gear and organizing logistics.  
+- They are proactive about hand care and physical comfort, addressing potential issues during long sessions.  
+- They value efficiency and preparation, pre-cutting tools and planning for practical aspects like transport.  
+- They are self-reliant, bringing their own tools and adhering to studio requirements."
+KA_P42_pref004,inferential,extract_note,stated,"- The user is a high-achieving professional in a field requiring policy and international engagement, prioritizing efficiency and professionalism in networking.  
+- They manage multiple high-pressure events back-to-back, indicating a habit of prioritizing time and outcomes.  
+- Their focus on sharp, relevant conversation starters suggests a preference for depth over breadth in interactions.  
+- The need for a graceful exit line reflects a concern for maintaining professionalism and leaving a positive impression."
+KA_P27_pref005,inferential,extract_note,clue_only,"- The user is a thrill-seeker who enjoys early morning adventures and prefers efficient, well-planned routes.  
+- They value practicality and organization, prioritizing a compact checklist and reliable gear.  
+- They have a habit of preparing in advance, including a photocopy of ID/insurance for documentation.  
+- They are cautious about improvisation, having had negative experiences with unconventional solutions (e.g., cooking oil).  
+- They are likely a minimalist planner who balances simplicity with essential preparedness.  
+- They prefer driving during early hours (dawn blast) and are willing to adjust routes for fuel stops and safety."
+KA_P25_pref008,inferential,extract_note,stated,"- The user is a traveler or someone needing portable coffee preparation for long journeys.  
+- They prioritize simplicity, portability, and maintaining coffee quality over time.  
+- They prefer medium-light, washed beans from specific regions for balanced flavor.  
+- They avoid additives and seek a method that minimizes complexity for on-the-go use."
+KA_P33_pref005,inferential,extract_note,clue_only,"- The user is a detail-oriented woodworker with a focus on preserving the integrity of their materials.  
+- They have a strong interest in woodworking, using specific tools like a bench vice, hand plane, and grit papers.  
+- They prioritize avoiding thinning the ash stick and are meticulous about finishing techniques (mineral spirits, boiled linseed oil).  
+- They are practical and methodical in their approach to mounting, emphasizing proper drilling and stabilization.  
+- They are likely a DIY enthusiast who values both functionality and aesthetics in their projects."
+KA_P32_pref009,inferential,extract_note,clue_only,"- The user is a coffee or tea enthusiast who values precision in their pouring technique.  
+- They use a steam wand to prepare milk, aiming for precise temperature (55–60°C) and a whirlpool.  
+- Their 12 oz pitcher has a rounded lip, which causes issues with pour consistency.  
+- They prioritize durability and a sharp, narrow V spout for better flow control.  
+- They are open to adjusting their technique if the gear isn’t the issue."
+KA_P41_pref013,inferential,extract_note,clue_only,"- The user spends significant time on multiple devices for transaction reconciliation, indicating a professional or finance-related role.  
+- They prioritize screen clarity and eye comfort, showing awareness of visual strain from prolonged use.  
+- The user works late, suggesting a high-stakes or deadline-driven environment.  
+- They are likely in a setting with poor lighting or glare, necessitating protective measures like matte screens.  
+- The user may have unaddressed eye health concerns, as they mention dryness and require artificial tears.  
+- They are proactive in seeking solutions for ergonomic and visual comfort, reflecting a prioritization of workplace efficiency."
+KA_P10_pref011,inferential,extract_note,stated,"- The user is seeking a safe, early-morning swimming environment with specific facilities like a rinse shower and lifeguard tower.  
+- They prioritize controlled, reef-protected areas with marked swim zones and unguarded access, indicating a preference for structured, reliable environments.  
+- The user is likely a professional attending a conference in Oahu, requiring a balance between safety, convenience, and productivity (e.g., being on calls by 8:30 AM).  
+- They value accessibility, hygiene, and proximity to their accommodation, suggesting a need for locations with easy entry/exit and minimal logistical challenges.  
+- The user may be health-conscious, emphasizing cleanliness and safety measures to maintain hygiene during swimming and calls."
+KA_P05_pref017,inferential,extract_note,stated,"- The user has a history of knee injury from a black diamond skiing accident, requiring cautious movement and pain management.  
+- The user avoids deep bends and sudden pivots, preferring controlled, gentle movements during flight.  
+- The user seeks to minimize knee stiffness by standing and walking periodically during the 10-hour flight.  
+- The user is sensitive to airport scanners and prefers to communicate with security to avoid disruptions.  
+- The user prioritizes hydration and avoids alcohol and salty snacks to reduce knee swelling.  
+- The user prefers aisle or extra-legroom seats for easier movement and access to support gear."
+KA_P23_pref018,inferential,extract_note,clue_only,"- The user prioritizes family time and values connecting with loved ones, even when traveling.  
+- They prefer daytime communication to accommodate their mother's evening fatigue.  
+- They are proactive in planning ways to stay connected, such as video calls and local deliveries.  
+- They screen family-centered films, indicating a focus on family-oriented activities.  
+- They are willing to adjust their travel schedule to maintain a relationship with their mother."
+KA_P16_pref011,inferential,extract_note,clue_only,"- The user enjoys outdoor scavenger hunts and prefers early mornings for parking lot treasure hunts.  
+- The user values practicality, bringing small bills, lightweight gear, and planning ahead for optimal experience.  
+- The user is interested in walkable routes connecting Manhattan Beach to Torrance/Long Beach.  
+- The user has a habit of planning ahead, pinning setups to a map the night before.  
+- The user prefers walking and is likely health-conscious, as the conversation mentions walking as a key activity."
+KA_P08_pref006,inferential,extract_note,clue_only,"- The user is a gardener or horticulturist who values quiet, ambient music for their plant care routine.  
+- They prioritize airy, instrumental textures and a steady 95–105 BPM pulse to create a gentle, unobtrusive rhythm.  
+- They seek minimalistic, clean audio to avoid clanging or overwhelming sound, even at near-minimum volume.  
+- They work early in the morning (before sunrise) and aim to balance subtle sound with the natural environment (e.g., bees).  
+- They are sensitive to noise levels and prefer audio that enhances their workspace without masking natural sounds.  
+- They likely have a routine or workflow for plant care, emphasizing detail and a peaceful atmosphere."
+KA_P05_pref013,inferential,extract_note,clue_only,"- The user prefers compact binoculars for early morning observations.  
+- The user engages in a two-hour walk with a focus on neck comfort.  
+- The user values lightweight, high-performance optics for dawn conditions.  
+- The user is interested in offline audio logging for nature sound documentation.  
+- The user is an early riser with a routine involving outdoor activity near their home.  
+- The user seeks gear that minimizes physical strain during long walks.  
+- The user is likely a nature enthusiast or photographer documenting natural phenomena.  
+- The user prioritizes offline functionality for audio logging in areas with poor connectivity."
+KA_P28_pref012,inferential,extract_note,stated,"- The user is a home baker interested in maintaining consistency in their bread-making process through detailed tracking.  
+- They prioritize simplicity and clarity in their checklist, emphasizing printability and easy-to-use columns for time management and quality checks.  
+- They value environmental factors (humidity, ambient temperature) and specific steps (preheating Dutch oven, scoring) for successful bread-making.  
+- The user is likely seeking to refine their baking routine by comparing batches (crumb, rise, crust color) and improving consistency over time.  
+- They have a structured approach to their weekend routine, planning and tracking multiple steps in the bread-making process."
+KA_P42_pref010,inferential,extract_note,clue_only,"- The user prioritizes concise, mobile-friendly information with a focus on timely, official sources.  
+- They seek minimalistic, text-based content to avoid distractions and ensure quick skimming.  
+- They value reliability and accuracy, avoiding non-essential or paywalled content.  
+- They likely operate in a fast-paced environment where efficiency and时效性 (timeliness) are critical."
+KA_P46_pref012,inferential,extract_note,absent,"- The user is a busy musician with a tight rehearsal schedule, prioritizing efficiency and cleanliness in their routine.  
+- They value practical, easy-to-handle snacks that don’t interfere with their instruments or tuning.  
+- They prefer plain, healthy foods like eggs, yogurt, and almonds, avoiding sticky or messy alternatives.  
+- They have a habit of preparing meals quickly to avoid delays, especially when traveling or multitasking."
+KA_P36_pref011,inferential,extract_note,stated,"- The user is interested in exploring historical architecture and civic structures through walkable routes in major cities.  
+- They prioritize efficiency and practicality, planning routes within 3–4 km and considering daylight constraints.  
+- They seek in-depth historical context for each city, pairing specific sites with books that highlight architectural and political history.  
+- The user has a structured, planned approach to travel, focusing on cultural and historical exploration rather than leisure.  
+- They value detailed, organized travel planning with a focus on historical significance and accessibility."
+KA_P33_pref010,inferential,extract_note,stated,"- The user is a long-distance motorway driver in a cold climate, prioritizing range and reliable charging infrastructure.  
+- They prioritize battery health and warranty checks to ensure longevity and performance, especially in winter conditions.  
+- They are cautious about charging speeds, weighing the benefits of 150 kW units against the car’s 77 kW limit.  
+- They seek a 64 kWh battery for long trips but are considering used models with a focus on cost-efficiency.  
+- They value thermal management and preconditioning for winter performance, indicating awareness of cold-weather battery efficiency."
+KA_P03_pref003,inferential,extract_note,stated,"- The user is organizing a formal officers' mess supper with a historical theme, indicating a focus on historical accuracy and cultural context.  
+- The user prioritizes precise etiquette for a three-course meal, showing attention to detail and a desire for structured event planning.  
+- The user is likely meticulous about formal dining conventions, reflecting a background in hospitality or event coordination.  
+- The mention of the Loyal Toast and wine glass arrangement suggests an awareness of traditional etiquette and a desire to create a polished experience.  
+- The user’s interest in interwar signal lamps and compasses indicates a passion for historical or technical displays.  
+- The user’s focus on bread plate placement and butter knife orientation highlights expertise in formal dining customs."
+KA_P31_pref010,inferential,extract_note,clue_only,"- The user prefers low-key, offline activities that minimize noise and require no Wi-Fi.  
+- They value structured, short (under 3 minutes) challenges with clear hints and feedback.  
+- They struggle with overthinking and stall out, needing guidance to avoid overcomplicating solutions.  
+- They prioritize efficiency and consistency, tracking streaks to measure progress.  
+- They are likely in a travel-bound scenario, requiring portable, time-efficient entertainment."
+KA_P21_pref006,inferential,extract_note,stated,"- The user is a parent of a child celebrating an academic achievement and wants to create a meaningful, visually dynamic study space.  
+- They prioritize affordable, energetic prints with bold, non-traditional design elements (e.g., color fields, geometric shapes, gestural brushwork) and practical framing solutions.  
+- They value asymmetrical, loose arrangements to maintain a dynamic energy and are detail-oriented in their decor choices.  
+- They are likely budget-conscious, seeking cost-effective options without sacrificing visual impact.  
+- They are interested in creating a surprise for their daughter, indicating a desire to make the moment special and thoughtful."
+KA_P50_pref008,inferential,extract_note,stated,"- The user has a daily routine of making tea around four in the afternoon using a tray and boiling water.  
+- They prefer a soft, not-too-sweet biscuit that is easy to handle and doesn’t require precise hand control.  
+- They seek a strainer that effectively prevents tiny petals from entering the tea cup without tipping.  
+- They are likely interested in simple, practical kitchen tools that align with their routine and physical limitations.  
+- The user values precision and reliability in their tea-making process, emphasizing the importance of a sturdy, easy-to-use strainer."
+KA_P34_pref010,inferential,extract_note,stated,"- The user is a maintenance or technical worker who requires organized tools and parts in a dusty environment.  
+- They prioritize cleanliness and efficiency in their workspace, using a weekly routine to maintain order.  
+- They value clear labeling and categorization of tools (e.g., pegboard, bins, magnetic tray) to ensure quick access.  
+- They are proactive about inventory management, tracking low stock and returning stray tools.  
+- They use a storage room for their tools, indicating a need for temporary or makeshift solutions.  
+- They emphasize dust control (mat, caddy) to prevent contamination and damage to equipment."
+KA_P38_pref017,inferential,extract_note,clue_only,"- The user values balancing personal and professional commitments while prioritizing relationships.  
+- They are organized and detail-oriented, as they carefully plan their approach to the panel and family event.  
+- They seek flexibility and compromise, adjusting their schedule to avoid conflict with both family and colleagues.  
+- They are mindful of their well-being, using grounding techniques to manage stress during transit.  
+- They have a history of balancing multiple responsibilities, showing adaptability and consideration for others' expectations."
+KA_P32_pref011,inferential,extract_note,clue_only,"- The user prefers quiet, shop-lined areas with armchairs and later hours.  
+- The user has a free evening between meetings, indicating a need for relaxation post-work.  
+- The user values a peaceful, reflective experience in London's neighborhoods.  
+- The user is likely interested in exploring London's quieter, less crowded areas.  
+- The user may prioritize shops that are open later on weekends (Thu–Sat)."
+KA_P34_pref006,inferential,extract_note,clue_only,"- The user is environmentally conscious and resourceful, using recycled materials like jerrycans for gardening.  
+- They prioritize maintaining water quality and temperature control, indicating a meticulous approach to plant care.  
+- They rely on household items (pharmacy hydrogen peroxide, a small air pump) and natural remedies (peroxide cleanse) for plant health.  
+- The user is likely interested in sustainable practices and troubleshooting common gardening challenges.  
+- They manage light exposure with shade cloth and use evaporative cooling techniques to combat heat stress."
+KA_P09_pref002,inferential,extract_note,stated,"- The user hosts large social gatherings with diverse family members, indicating a strong social network and a focus on inclusivity.  
+- They prioritize convenience, seeking crowd-friendly, transportable dishes that can be prepared and cooked on a grill.  
+- The user values low-effort, quick activities for mixed age groups, suggesting a preference for simplicity and engagement.  
+- They have a habit of planning social events with attention to logistics, such as seating arrangements and game selection.  
+- The user is health-conscious, emphasizing vegetarian options and low-prep meals.  
+- They prefer practical, functional setups (e.g., forming tables into a U, separating drink stations) to ensure smooth flow and avoid bottlenecks."
+KA_P32_pref019,inferential,extract_note,clue_only,"- The user prefers methods that minimize physical strain and require minimal manual labor.  
+- The user has physical limitations due to knee pain and hand slippage, necessitating a low-impact setup.  
+- The user is in a situation requiring rapid, portable water supply setup for a small camp.  
+- The user values efficiency and safety, prioritizing quick assembly and crew collaboration.  
+- The user is likely a solo individual or in a group where assistance is needed for heavy tasks.  
+- The user emphasizes avoiding overexertion, indicating a focus on sustainable, gentle work practices."
+KA_P01_pref016,incidental,extract_note,clue_only,"- The user prioritizes mindful, intentional habits that prioritize health and stability, influenced by personal experiences with family health challenges.  
+- The user is conscious of how small daily choices (like meal preparation) can have broader implications for family well-being and national future.  
+- The user is aware of Japan's demographic challenges and values small, sustainable actions as investments in long-term societal stability."
+KA_P43_pref012,incidental,extract_note,stated,"- The user is interested in how environmental factors like music influence sensory experiences, particularly taste.  
+- They show an interest in cultural and social contexts, such as street festivals and food markets.  
+- They value immersion and connection, preferring experiences that blend sensory engagement with live performance.  
+- They are curious about the distinction between live and recorded music in affecting perception.  
+- The user may attend events or engage in activities that combine food, music, and social interaction."
+KA_P28_pref002,incidental,extract_note,absent,"- The user is a proactive operations manager focused on quality improvement and efficiency.  
+- They prefer using metaphors (e.g., ""garden"" analogy) to explain complex processes.  
+- They work in mid-sized manufacturing and seek practical, measurable solutions for quality control.  
+- They prioritize maintaining quality without compromising production throughput.  
+- They are proactive in seeking expert guidance and are open to learning from industry examples."
+KA_P04_pref005,incidental,extract_note,clue_only,"- The user values reflective, descriptive writing and prefers concise, evocative language.  
+- They have a habit of documenting shared experiences and historical contexts in their notes.  
+- They appreciate sensory details (e.g., ""scent of strong tea,"" ""hum of curiosity"") and subtle nuance in their writing.  
+- They prioritize community and historical connections in their reflections.  
+- They are sensitive to the emotional weight of shared moments and the passage of time."
+KA_P04_pref001,incidental,extract_note,stated,"- The user is interested in historical cartography and the cultural/technological context of 17th-century mapmaking.  
+- They have a habit of exploring historical documents or artifacts to uncover hidden narratives.  
+- They value the intersection of science, art, and storytelling in historical records.  
+- They are likely a scholar, student, or enthusiast with a passion for interdisciplinary historical analysis.  
+- They may be curious about how past societies perceived the world through visual and symbolic representations."
+KA_P02_pref017,incidental,extract_note,clue_only,"- The user is health-conscious and prioritizes rest, as they mention a slip on a stone path and staying home to rest.  
+- They value communication and are open to refining their writing for clarity and warmth.  
+- They are proactive in studying and preparing notes, showing a commitment to their academic responsibilities.  
+- They appreciate feedback and are willing to make small adjustments to their communication style."
+KA_P10_pref015,incidental,extract_note,stated,"- The user is active on social media and enjoys crafting engaging, concise posts with emojis.  
+- They work in a professional or business context, specifically in mobile app development or marketing, as they mention A/B testing and ARPU.  
+- They have a health condition related to allergies (hay fever), as they mention an antihistamine and pollen count affecting creativity.  
+- They observe and share quirky, observational humor, noting unexpected creativity in brainstorming when pollen is high.  
+- They value community interaction, asking for feedback and sharing personal anecdotes."
+KA_P46_pref001,incidental,extract_note,clue_only,"- The user is interested in understanding the science behind flavor enhancement in cooking.  
+- The user has a curiosity about culinary traditions and their techniques.  
+- The user may experiment with spice timing to achieve desired flavor profiles.  
+- The user is conscious of preserving the freshness of spices, possibly due to health or culinary preferences."
+KA_P13_pref008,incidental,extract_note,clue_only,"- The user has a preference for subtle, atmospheric sensory details in their writing, favoring quiet, reflective moments over overwhelming descriptions.  
+- They live in Upper Darby, a neighborhood in Indianapolis, and have a habit of visiting local historical sites and markets.  
+- They enjoy exploring the community's history and culture, as evidenced by their mention of the historical society’s archives and a flea-market map.  
+- They prioritize slowing down to savor small moments, such as sipping coffee and observing the neighborhood, which reflects a contemplative lifestyle.  
+- They value connecting with the past through local landmarks and historical contexts, suggesting an interest in preserving or understanding local heritage."
+KA_P31_pref015,incidental,extract_note,clue_only,"- The user is proactive in planning social events and bringing items to share, showing a habit of anticipating needs.  
+- They value warmth and friendliness in communication, adjusting tone to be relatable to their audience.  
+- They prioritize health-conscious choices, like almond milk and homemade meals, reflecting a mindful approach to daily habits.  
+- They enjoy sports and social gatherings, as evidenced by their excitement about a football match and the desire to catch up.  
+- They have a tendency to share personal experiences and items from abroad (e.g., enamel pins from Malta), indicating a curiosity about global culture and a desire to connect through shared interests."
+KA_P02_pref011,incidental,extract_note,clue_only,"- The user values reflective and contemplative activities, such as walking in quiet environments and preparing simple meals for introspection.  
+- They engage in interfaith community activities, indicating a connection to religious or spiritual groups.  
+- They prioritize simplicity and mindfulness in their daily routine, as seen in their focus on ""simple soup"" and ""gentle steam.""  
+- They are open to refining their language and imagery, showing a preference for atmospheric, sensory-rich descriptions.  
+- They have a habit of reading spiritual texts (e.g., Gospel commentaries) and engaging in quiet, deliberate activities."
+KA_P40_pref017,incidental,extract_note,absent,"- The user values meaningful, personal communication and seeks connection through creative exchanges.  
+- The user is in a creative phase, reflecting on their experiences and documenting their thoughts.  
+- The user has a habit of engaging in introspective, detailed storytelling about their creative processes.  
+- The user is open to collaboration and eager to share their work with others.  
+- The user is likely seeking to maintain a connection with others while exploring their own creative journey."
+KA_P24_pref016,incidental,extract_note,absent,"- The user values evocative, sensory-rich language in their social media posts.  
+- They prioritize mindfulness and body awareness in their personal reflections.  
+- They enjoy connecting nature with introspective themes and personal growth.  
+- They prefer subtle, layered details to enhance emotional resonance without overcomplicating the message.  
+- They have a history of revisiting familiar places and reflecting on past experiences."
+KA_P17_pref015,incidental,extract_note,stated,"- The user has a health condition (asthma) and communicates it politely during physical activity.  
+- The user is proactive in informing the coach about their needs to ensure a smooth experience in the soccer group.  
+- The user values clear, respectful communication and is mindful of their health when engaging in physical activities.  
+- The user is likely someone who prioritizes transparency and consideration for others' comfort in group activities."
+KA_P23_pref012,incidental,extract_note,stated,"- The user is a content strategist and film lover who enjoys both classic cinema and modern streaming.  
+- They prioritize using the latest technology to enhance their viewing experience at home.  
+- They share personal insights into their journey as a content strategist and film enthusiast.  
+- They value quality and immersion in storytelling, ensuring media is experienced optimally."
+KA_P31_pref006,incidental,extract_note,stated,"- The user is a sports fan who follows football matches and enjoys live events.  
+- The user is a photographer who captures moments during sports events, particularly during halftime.  
+- The user prefers the Celine brand for their camera gear and values style alongside functionality.  
+- The user has a habit of enjoying strong Maltese espresso and uses a specific backpack for match-day activities.  
+- The user writes about their experiences in a personal, detailed manner, indicating a possible role as a content creator or blogger."
+KA_P44_pref003,incidental,extract_note,absent,"- The user enjoys sharing vivid, energetic experiences with a focus on excitement and detail.  
+- They are likely from Lagos, given the mention of the Lagos heat.  
+- They have a loud, lively personality, as evidenced by their enthusiastic descriptions of events.  
+- They value connecting with others through shared experiences and specific details.  
+- They prefer maintaining a fun, upbeat tone in their posts."
+KA_P11_pref001,incidental,extract_note,clue_only,"- Enthusiast of historical Mediterranean cities and travel literature  
+- Detail-oriented and culturally curious about ancient architecture and aesthetics  
+- Frequent traveler interested in immersive cultural experiences  
+- Skilled in translating travel content for others  
+- Values historical context and sensory details in travel narratives"
+KA_P27_pref012,incidental,extract_note,clue_only,"- The user values their health and well-being, prioritizing recovery after intense travel periods.  
+- The user is organized and proactive in communicating their needs for efficiency and personal balance.  
+- The user is appreciative of the conference organizers' efforts and seeks to maintain a collaborative tone.  
+- The user prefers professional yet warm language in their communications.  
+- The user is sensitive to others' work and seeks to balance professional commitments with personal well-being."
+KA_P12_pref020,incidental,extract_note,stated,"- The user has a busy or unpredictable schedule, requiring time-efficient workouts.  
+- The user prioritizes balancing strength and cardio for holistic fitness.  
+- The user likely values recovery and physiological adaptation in their training.  
+- The user may be in a high-stress profession (e.g., first responder, military) needing physical readiness.  
+- The user is interested in practical, structured workout strategies for efficiency."
+KA_P33_pref016,incidental,extract_note,absent,"- The user values social interactions and enjoys reciprocating invitations, as shown by their email's emphasis on returning the favor.  
+- They have a history of attending pub gatherings and participating in social events, such as the Cornwall trip.  
+- The user prefers a friendly, informal tone in communication, with a touch of humor and warmth.  
+- They are in good health, as indicated by their statement ""keeping well"" and willingness to attend social activities.  
+- They have a habit of being proactive in maintaining social connections, as seen in their invitation to Paul."
+KA_P16_pref002,incidental,extract_note,clue_only,"- The user writes reflections in the morning, specifically along the shoreline.  
+- The user values quiet moments and nature's beauty, finding peace in natural settings.  
+- The user has a habit of walking along the beach, which is part of their routine.  
+- The user is multilingual, having translated between English, French, and Spanish.  
+- The user is interested in the sensory experiences of nature, such as the feel of sand and the sound of the tide.  
+- The user seeks solace and introspection through nature and mindfulness."
+KA_P26_pref012,incidental,extract_note,clue_only,"- The user values personal, heartfelt communication and appreciates gratitude in their interactions.  
+- They are observant and attentive to details, such as noting guests' reactions and the café's community spirit.  
+- They prioritize teamwork and loyalty, emphasizing the importance of supportive colleagues.  
+- They enjoy community events and look forward to future collaborations.  
+- They maintain a routine of engaging with their workplace and local community."
+KA_P01_pref005,incidental,extract_note,absent,"- The user is a policy professional or academic focused on systemic change and long-term sustainability in public policy.  
+- They prioritize descriptive, vivid language to establish context in their writing, reflecting a preference for meticulous detail.  
+- They value structured, reflective environments in policy discussions, indicating a habit of seeking deliberate, thoughtful dialogue.  
+- They are keen on contrasting contrasting scenarios (e.g., structured vs. rushed exchanges) to highlight policy imperatives.  
+- They are likely meticulous in their writing, seeking refinement to ensure clarity and impact in their submissions."
+KA_P34_pref019,incidental,extract_note,clue_only,"- The user values efficiency and organization in their work, prioritizing clear, concise communication to ensure smooth operations.  
+- They are meticulous in their attention to detail, particularly in sorting and storing goods to maintain quality and minimize waste.  
+- The user works in a logistics or agricultural setting, where managing inventory and ensuring product presentation are critical.  
+- They are conscious of environmental factors, such as protecting crates from moisture, reflecting a commitment to sustainability.  
+- The user prefers professional, polished language in their descriptions, seeking clarity and impact in their work processes."
+KA_P05_pref008,incidental,extract_note,clue_only,"- The user has a background in governance consultancy, specializing in small states and cultural contexts.  
+- They prioritize balancing modernization with cultural continuity in governance reforms.  
+- They draw on personal experiences in Bhutan to illustrate broader themes of identity and policy.  
+- They value clarity and persuasiveness for an international audience while maintaining a culturally rooted tone.  
+- They are adaptable, working in diverse environments and emphasizing the intersection of tradition and modernity."
+KA_P24_pref009,incidental,extract_note,stated,"- The user is interested in the intersection of art, philosophy, and nature in historical landscapes.  
+- The user prefers contemplative, reflective environments that connect physical spaces with mental well-being.  
+- The user has a fascination with Renaissance-era design principles and their symbolic meanings.  
+- The user may engage in activities that emphasize mindfulness or introspection.  
+- The user is likely curious about how historical architecture and aesthetics influence modern perceptions of space and thought."
+KA_P34_pref011,incidental,extract_note,absent,"- The user values personal, detailed communication with family members, especially those abroad.  
+- They have a strong connection to rural life, discussing agriculture, weather, and family gatherings.  
+- They prioritize preserving family stories and traditions through writing.  
+- They are attentive to their cousin's well-being and maintain regular correspondence.  
+- They enjoy sharing specific details about their village and daily life."
+KA_P15_pref005,incidental,extract_note,clue_only,"- The user is a host attending Preds watch parties and experiences fatigue despite proper hydration and snack intake.  
+- They prioritize hydration (stainless steel bottle) and snacking but still feel drained by the third period.  
+- They are concerned about their energy levels and seek solutions to avoid yawning before the final buzzer.  
+- They are interested in practical snack ideas for game nights to maintain energy.  
+- They may have underlying health concerns (e.g., electrolyte imbalance, sleep quality) but are unsure."
+KA_P21_pref017,incidental,extract_note,clue_only,"- The user is a parent with a family history of health concerns, particularly related to hereditary health risks.  
+- The user advocates for healthier school meals, emphasizing balanced nutrition and early habit formation.  
+- The user values cultural inclusivity in meal planning and is proactive in seeking community partnerships.  
+- The user prioritizes collaboration with schools and community organizations to improve student wellness."
+KA_P29_pref005,incidental,extract_note,stated,"- The user shows an interest in music genres with irregular rhythms and expressive elements, such as jazz and blues.  
+- They are curious about the neurological and psychological mechanisms behind emotional responses to music.  
+- They may have a preference for dynamic, unpredictable musical structures that evoke emotional engagement."
+KA_P48_pref015,incidental,extract_note,clue_only,"- The user is a doctoral student who has experienced fatigue during their academic journey.  
+- The user uses books as companions during their recovery process.  
+- The user reflects on their past habits of activity and now seeks balance.  
+- The user is writing about their own experiences, possibly for personal or academic sharing.  
+- The user mentions a period of rest and mental stillness as part of their recovery."
+KA_P44_pref001,incidental,extract_note,stated,"- The user is interested in cultural proverbs and their historical contexts.  
+- The user values adaptability and change, as reflected in the discussion of ""rolling stones.""  
+- The user shows curiosity about music and cultural references (e.g., The Rolling Stones and Rolling Stone magazine).  
+- The user is open to interpreting idioms metaphorically, as seen in the discussion of ""gathering no moss."""
+KA_P05_pref006,incidental,extract_note,stated,"- The user prefers reflective, poetic writing with a focus on personal experiences and cultural encounters.  
+- They enjoy documenting journeys and reflecting on their significance, often incorporating vivid imagery and symbolism.  
+- They have a fascination with historical and spiritual elements, such as trade routes and celestial observations.  
+- They value spontaneity and unpredictability in their experiences, believing journeys reveal meaning through unplanned moments.  
+- They are likely an adventurer or writer who seeks depth in their travels, emphasizing emotional and cultural connections over rigid planning."
+KA_P37_pref005,incidental,extract_note,stated,"- The user has a consistent morning routine involving coffee and creative activities.  
+- They are involved in a music or creative community, uploading content to an archive.  
+- They appreciate collaborative efforts and crowd energy in live events.  
+- They prioritize health with a preference for strong black coffee.  
+- They have a habit of transferring funds or files, possibly for creative projects.  
+- They are likely in their 20s-30s, with a connection to Vermont and a passion for music."
+KA_P14_pref001,incidental,extract_note,stated,"- The user values coffee as a morning ritual and enjoys the sensory experience of brewing it.  
+- The user is meticulous about their appearance, preferring tailored attire and polished accessories.  
+- The user is detail-oriented and prioritizes precision in their professional tasks.  
+- The user engages in structured routines, such as reviewing market summaries and preparing for business meetings.  
+- The user is likely in a professional environment, such as finance or business, requiring attention to detail and efficiency."
+KA_P17_pref003,incidental,extract_note,clue_only,"- The user is curious about the logistics and magic behind Christmas traditions.  
+- The user values mystery and secrecy, especially in the context of Christmas celebrations.  
+- The user shows an interest in folklore and stories (e.g., Santa's role in delivering gifts).  
+- The user is likely engaged in or planning a Christmas celebration, as they ask about the process.  
+- The user prefers explanations that blend practicality with a touch of enchantment."
+KA_P39_pref017,incidental,extract_note,clue_only,"- The user values clear, professional communication while maintaining a warm, personal tone in their emails.  
+- They have a professional background in the museum sector, specifically in preserving historical sports records.  
+- They enjoy sharing personal stories and family activities, such as playing sports with their son.  
+- They have a history of health challenges (e.g., breathing issues) that have been resolved, reflecting attention to health management.  
+- They prioritize social interactions, such as meeting for coffee, and are comfortable exchanging personal anecdotes.  
+- They are interested in historical sports events and cultural heritage, as seen in their mention of the Surabaya tournaments."
+KA_P12_pref016,incidental,extract_note,clue_only,"- The user is a first responder or emergency worker, given their reference to sirens, engines, and high-pressure scenarios.  
+- They value clarity, natural flow, and precision in communication, as evidenced by their focus on rhythm and tone adjustments.  
+- They have a personal connection to resilience and mentorship, recalling a pivotal experience (a fire with a child) that shaped their professional ethos.  
+- They prioritize trust and teamwork in their role, reflecting on collaborative dynamics during critical incidents."
+KA_P27_pref006,incidental,extract_note,stated,"- Adapts to high workload by prioritizing personal projects and professional commitments  
+- Values craftsmanship and detail in DIY projects (custom shelving, loft renovation)  
+- Proactive in scheduling meetings and maintaining communication with colleagues  
+- Balances technical interests (blockchain panel) with social activities (dining out)  
+- Demonstrates organizational skills through structured email content and follow-up requests"
+KA_P24_pref004,inferential,recall_note,clue_only,"- The user prefers budget-friendly activities and outdoor experiences.  
+- They value practical, lightweight gear for travel.  
+- They have a preference for planning and scheduling ahead.  
+- They are interested in natural or cultural landmarks in Denver.  
+- They prioritize ease of movement and recovery during physical activities."
+KA_P45_pref007,inferential,recall_note,stated,"- Prefers candid, low-light street photography in LA  
+- Values quick, spontaneous shots with phone settings  
+- Cautious about photographing people, especially kids, and respects privacy  
+- Seeks dynamic, moving scenes with good lighting (e.g., blue hour)  
+- Prioritizes timing and composition for natural, unobtrusive captures  
+- May prefer neighborhoods with vibrant street life or cultural attractions"
+KA_P29_pref014,inferential,recall_note,clue_only,"- Schedule a routine eye examination with an ophthalmologist for annual check-ups.  
+- Monitor for symptoms of posterior capsular opacification (e.g., halos, night glare) and follow recommended treatments.  
+- Maintain windshield cleanliness and use polarized night-driving glasses for glare reduction.  
+- Dim dashboard lighting and avoid staring at oncoming headlights to minimize glare."
+KA_P44_pref018,inferential,recall_note,clue_only,"- Prefers straightforward, energetic music with clear beats and simple rhythms  
+- Has a history of being affected by setbacks (e.g., canceled plans) that caused procrastination  
+- Experiences stress or anxiety, which impacts focus and motivation  
+- Struggles with maintaining momentum and completing tasks without external triggers  
+- Values simplicity and clarity in both music and daily routines"
+KA_P48_pref007,inferential,recall_note,absent,"- User prefers driving for flexibility and convenience  
+- Seeks a full-day outing within 90 minutes  
+- Has a partner, suggesting shared activities  
+- Interested in Cleveland's attractions with minimal wait times  
+- May prioritize outdoor or park-based experiences  
+- Values time efficiency and avoiding long queues"
+KA_P40_pref020,inferential,recall_note,stated,"- Enthusiast of night sky observations and photography  
+- Prefers cooler, secluded locations in late August  
+- Values comfort and minimal light pollution for stargazing  
+- Sensitive to heat and seeks layered clothing  
+- Plans for evening activities including stargazing and relaxation  
+- Prioritizes practical packing for outdoor night activities"
+KA_P24_pref017,inferential,recall_note,clue_only,"- Prefers short, structured routines for stress relief  
+- Works long hours on an eco-tourism startup, indicating entrepreneurial stress  
+- Values mindfulness and presence in daily activities  
+- Struggles with anxiety from unexpected cancellations and workload  
+- Prioritizes organization and preparation for structured events  
+- Seeks affirmations to reinforce resilience and calm during busy periods"
+KA_P24_pref003,inferential,recall_note,absent,"- Prefers quiet, nature-based activities  
+- Values family-friendly, accessible events  
+- Seeks peaceful, lakeside settings  
+- Open to activities that combine relaxation with engagement"
+KA_P27_pref001,inferential,recall_note,clue_only,"- A temperature-controlled storage box for bonded inventory  
+- Compact, labeled organizer for small items  
+- High-precision thermometer/humidity meter for monitoring storage conditions  
+- Durable, vibration-dampened storage container for sensitive items  
+- Customizable labeling system for tracking capsules and fill levels  
+- Compact desk organizer with compartments for small supplies  
+- Safe with lockable compartments for securing valuables  
+- Portable, temperature-regulated box for transporting sensitive items"
+KA_P44_pref016,inferential,recall_note,clue_only,"- User is a pescatarian with a focus on fish (salmon, tuna) and plant-based nutrients (mushrooms, fortified milks)  
+- Prioritizes budget-friendly, quick-to-prepare meals for indoor routines  
+- Requires a structured daily routine to balance sun exposure and health goals  
+- Follows a doctor’s advice for vitamin D and fortified foods while managing physical activity constraints  
+- Seeks practical, sustainable meal planning for a 7-day period with minimal effort"
+KA_P31_pref002,inferential,recall_note,clue_only,"- Prefers outdoor activities in natural settings, particularly near water bodies  
+- Seeking accessible, non-strenuous activities for a reasonably fit beginner  
+- Interested in a relaxed, two-day itinerary with structured planning  
+- Prioritizes weather-appropriate gear and safety essentials (e.g., life jackets, waterproof containers)  
+- May require lightweight, versatile clothing for lake activities  
+- Likely needs provisions for hydration and sustenance during extended outdoor trips"
+KA_P10_pref015,inferential,recall_note,clue_only,"- The user has a chronic condition affecting their eyes and nose, requiring a non-drowsy medication.  
+- They prioritize staying alert and focused during long days, avoiding sedating formulations.  
+- They need a daytime version of their medication to manage symptoms without compromising energy.  
+- They are preparing for a spring outdoor festival, requiring practical packing tips for comfort and stamina."
+KA_P10_pref010,inferential,recall_note,clue_only,"- The user seeks a balanced itinerary combining art, cultural immersion, and hands-on activities in Santa Fe.  
+- They prioritize structured planning and practical considerations for a weekend trip.  
+- They value hands-on experiences and may be interested in local workshops or craft sessions.  
+- They likely seek a mix of historical and contemporary art, cultural events, and leisurely exploration.  
+- The user may be interested in local cuisine or traditional events, though this is not explicitly mentioned."
+KA_P42_pref004,inferential,recall_note,clue_only,"- Prefers casual, easy-to-reach activities in the Back Bay  
+- Likely seeks non-strenuous, engaging options with a view or relaxed atmosphere  
+- Has a busy schedule, prioritizing time efficiency  
+- May prefer activities that align with professional interests (e.g., networking, cultural exploration)"
+KA_P27_pref005,inferential,recall_note,clue_only,"- User prefers high-adrenaline activities in Southern California  
+- Prioritized safety and gear preparation in previous road trip planning  
+- Has a history of improvising with unconventional materials (e.g., cooking oil)  
+- Values structured preparation and checklist-based planning  
+- Likely seeks thrilling experiences that align with their adventurous spirit"
+KA_P25_pref008,inferential,recall_note,stated,"- Prefers single-origin, medium-light beans with clarity and sweetness  
+- Values a balanced, clean flavor without added condiments  
+- Seeks a coffee that holds up for hours without bitterness  
+- Likely to order a pour-over or cold brew for simplicity and control  
+- May ask for medium roast or light roast specifications when ordering"
+KA_P33_pref005,inferential,recall_note,clue_only,"- As a DIY enthusiast, the user prioritizes hands-on projects and prefers working with their own tools.  
+- They have a history of woodworking and are familiar with tools like a bench vice and hand plane.  
+- They plan to tackle tasks this weekend, indicating a preference for self-reliance and practical solutions.  
+- They need reinforcement for a garden gate and shelves, suggesting a need for sturdy hardware and fasteners.  
+- They are likely budget-conscious, seeking cost-effective solutions for home improvement."
+KA_P32_pref009,inferential,recall_note,clue_only,"- The user values precision in pouring and prefers a pitcher with a sharp, narrow spout.  
+- They use steam and a whirlpool technique for their drinks, indicating a focus on quality and control.  
+- They seek a durable, thoughtful gift under $40 that aligns with their daily coffee/tea routine.  
+- Their partner is likely interested in a functional, practical item that reflects their attention to detail."
+KA_P41_pref013,inferential,recall_note,clue_only,"- User spends hours on document reading and computer work, indicating a need for ergonomic and eye-friendly setup.  
+- Prior experience with eye strain from prolonged screen use suggests sensitivity to lighting and screen distance.  
+- Preference for high-contrast displays and screen protectors is inferred from previous recommendations.  
+- Likely uses a tablet, requiring considerations for tablet-specific setup.  
+- May require external monitors to reduce strain from close proximity to screens."
+KA_P10_pref011,inferential,recall_note,stated,"- Prefers early morning swimming for safety and convenience  
+- Values reef-protected areas and marked swim zones  
+- Requires lifeguard towers and rinse showers for safety and accessibility  
+- Prioritizes controlled environments and structured activities  
+- Has a conference schedule requiring early arrival at the beach  
+- Health-conscious, seeking safe, un crowded facilities  
+- Experiences with specific beaches (Ala Moana, Kuhio, Duke Kahanamoku Lagoon)  
+- Seeks reliable, staffed locations with current hours and conditions checked"
+KA_P05_pref017,inferential,recall_note,stated,"- User has a history of knee injury requiring caution with high-impact activities  
+- Prior experience with black diamond skiing/ climbing suggests a need for low-impact alternatives  
+- Seeks structured, gradual progression to avoid exacerbating knee issues  
+- Prefers non-invasive, mobility-focused exercises to support joint health  
+- Balances active recovery with strength training to prevent overuse injuries"
+KA_P23_pref018,inferential,recall_note,clue_only,"- The user prioritizes family connection and prefers daytime interactions.  
+- They value simple, heartfelt gestures over elaborate plans.  
+- They are thoughtful about their mom's well-being and want to ensure her comfort.  
+- They enjoy creative ways to stay connected, like video calls or small gifts.  
+- They are willing to adapt to their mom's schedule (e.g., mid-morning calls) to maintain closeness."
+KA_P16_pref011,inferential,recall_note,stated,"- The user prefers budget-friendly, unique local experiences with a focus on finding interesting items.  
+- They value casual food options and are looking for a mix of morning to late afternoon activities.  
+- The user is visiting Portland for a weekend and seeks a relaxed, walkable itinerary.  
+- They have a habit of arriving early (similar to the Manhattan Beach treasure hunt routine) to maximize their time.  
+- They are likely interested in local markets, thrift stores, or artisanal shops for unique finds."
+KA_P08_pref006,inferential,recall_note,stated,"- User prefers instrumental, ambient, or synth music with a steady, low-volume rhythm  
+- User values minimalism and clarity in sound for focused work  
+- User seeks a playlist that avoids distractions while maintaining a subtle, unobtrusive presence  
+- User is working in a natural environment (garden) and prioritizes hearing external sounds (bees)  
+- User prefers low volume (near-minimum) on a small speaker for clarity and focus"
+KA_P05_pref013,inferential,recall_note,clue_only,"- The user prefers compact, lightweight gear for long outdoor walks.  
+- They value quiet, peaceful environments for relaxation.  
+- They are interested in nature sounds and offline logging tools.  
+- They enjoy structured, calming routines to set a tone for the day.  
+- They may seek a balance between activity and rest in a city park."
+KA_P28_pref012,inferential,recall_note,clue_only,"- The user prefers cozy, relaxing activities that can be done indoors.  
+- They value budget-friendly, practical items for a rainy-day routine.  
+- They have a background in baking or cooking, as indicated by their checklist preferences.  
+- They seek hands-on, low-stress activities that align with their desire for comfort and organization."
+KA_P42_pref010,inferential,recall_note,stated,"- Prioritizes concise, reliable news sources with official updates  
+- Values efficiency and minimalistic setup for mobile access  
+- Likely seeks straightforward, user-friendly subscription options  
+- Avoids complex or paywalled content  
+- Prefers real-time, timeliness-focused information  
+- May not be tech-savvy but wants a simple, effective news ecosystem"
+KA_P46_pref012,inferential,recall_note,absent,"- User prioritizes efficiency and hygiene in daily routines, favoring quick, clean meals and snacks.  
+- Balances two hobbies (Python and sketching) around a 9-5 job, likely scheduling structured time blocks for focused practice.  
+- Values structured time management and prefers deep focus during specific intervals, such as late evenings.  
+- Has a habit of using specific tools (e.g., a tuner, snack bag) to maintain consistency in practice."
+KA_P36_pref011,inferential,recall_note,stated,"- The user prefers compact, walkable routes with limited daylight, favoring 3–4 km loops.  
+- They are interested in historical and cultural sites, specifically focusing on Mexico City’s architecture and institutions.  
+- They value public transit and walking, indicating a preference for efficient, accessible travel.  
+- They seek a structured 5-day itinerary with must-see sights, lunch spots, and evening activities.  
+- They are likely a traveler with a moderate fitness level, prioritizing compact, manageable trips."
+KA_P33_pref010,inferential,recall_note,stated,"- User prioritizes battery capacity and cold-weather performance for long trips and overnight charging.  
+- Sensitive to charging infrastructure (wallbox compatibility and availability).  
+- Concerned with battery health and efficiency in winter conditions.  
+- Prefers reliable, efficient vehicles for motorway driving and cold climates."
+KA_P03_pref003,inferential,recall_note,stated,"- The user hosts professional dinners for colleagues, indicating a preference for formal yet approachable settings.  
+- They prioritize structured table settings and detailed meal arrangements, reflecting a habit of meticulous planning.  
+- The user values wine pairings that align with course types, suggesting an interest in culinary and beverage coordination.  
+- They plan to include a Loyal Toast, indicating a focus on traditional hospitality practices.  
+- The user is likely seeking a balance between formal table etiquette and casual camaraderie in their event."
+KA_P31_pref010,inferential,recall_note,clue_only,"- Prefers offline, short, and hint-based games  
+- Values quick play and clear, step-by-step guidance  
+- Seeks minimal distractions and structured challenges  
+- Prioritizes simplicity and immediate feedback  
+- Avoids complex or time-consuming games"
+KA_P21_pref006,inferential,recall_note,stated,"- Prefers energetic, color-block, geometric, and gestural art styles  
+- Budget-conscious, seeking affordable prints  
+- Involves a personal project (surprise wall for a child's study)  
+- Likely seeks online platforms for prints (e.g., reputable print shops)"
+KA_P50_pref008,inferential,recall_note,stated,"- Prefers tea-based beverages for relaxation  
+- Values simplicity and ease of use in snacks  
+- Has a habit of using a strainer for tea preparation  
+- Looks for non-pretentious, straightforward food items  
+- Prefers a 3 p.m. wind-down routine with calming elements"
+KA_P34_pref010,inferential,recall_note,stated,"- Priorities for efficiency and organization in a workspace  
+- Budget-conscious approach to essential office supplies  
+- Need for practical, functional tools for maintenance and repair tasks  
+- Preference for affordable, durable, and space-saving solutions  
+- Interest in maintaining a tidy, functional workspace with minimal clutter"
+KA_P38_pref017,inferential,recall_note,clue_only,"- Values compromise and respects others' expectations  
+- Strives to maintain relationships while upholding personal boundaries  
+- Prone to mindfulness practices (e.g., grounding exercises) to manage stress  
+- Prioritizes clarity and respect in communication  
+- Tends to weigh the impact of their actions on multiple relationships"
+KA_P32_pref011,inferential,recall_note,clue_only,"- Prefers quiet, shop-centric activities with armchairs and later hours  
+- Values relaxed, leisurely schedules with a focus on comfort and ambiance  
+- Comfortable with light rain, possibly seeking sheltered or indoor alternatives  
+- Prioritizes cozy, inviting environments for ending the day  
+- Has a habit of exploring city streets for leisure and reflection"
+KA_P34_pref006,inferential,recall_note,stated,"- The user is interested in hydroponics and prefers DIY, sustainable projects.  
+- They have access to recycled jerrycans, an air pump, shade cloth, and pharmacy hydrogen peroxide.  
+- They prioritize minimal mess and a compact setup for a small apartment.  
+- Budget is strictly under $60, requiring affordable materials.  
+- They seek a hands-on project with clear steps and a shopping list."
+KA_P09_pref002,inferential,recall_note,clue_only,"- The user prefers casual, family-friendly gatherings with a focus on practicality and ease of setup.  
+- They value inclusive activities that cater to mixed age groups and have a balance of fun and comfort.  
+- They likely seek a venue that is accessible, budget-friendly, and allows for flexible seating arrangements.  
+- They may prefer outdoor settings (e.g., backyard, park) for a relaxed, intimate atmosphere.  
+- They prioritize simplicity in planning, favoring low-effort activities and crowd-pleasing food options."
+KA_P32_pref019,inferential,recall_note,clue_only,"- The user has physical limitations due to a puffed-up knee and slipping hands, requiring careful pacing.  
+- The user prioritizes low-lift methods and teamwork in their disaster relief mission.  
+- The user has prior experience in setting up water systems, as they previously addressed a camp's drinking water needs."
+KA_P01_pref016,incidental,recall_note,clue_only,"- Prioritizes preventive care and early disease detection  
+- Concerned with family health and long-term well-being  
+- Values lifestyle habits like balanced diet and family stability  
+- May seek screenings related to heart health and chronic disease prevention"
+KA_P43_pref012,incidental,recall_note,stated,"- User prefers low-cost, culturally immersive activities with music and food.  
+- User likely seeks social engagement and shared experiences in the town.  
+- User may enjoy festivals or street food events that combine sensory elements."
+KA_P28_pref002,incidental,recall_note,absent,"- Prefers low-stress activities that require minimal physical exertion.  
+- Values practical, hands-on tasks that offer a sense of accomplishment.  
+- Seeks relaxation through activities that balance productivity with leisure.  
+- Likely enjoys outdoor or indoor activities that promote mindfulness.  
+- May prefer nearby errands that are easy to execute without significant time investment."
+KA_P04_pref005,incidental,recall_note,absent,"- The user values community engagement and social connections.  
+- They are interested in learning and meeting people in the community.  
+- They prefer events that blend education with social interaction.  
+- They are likely active in local community activities."
+KA_P04_pref001,incidental,recall_note,stated,"- A 17th-century map with historical annotations, highlighting the user's interest in cartography and exploration.  
+- A curated book on the history of cartographic exaggerations, reflecting the user's curiosity about early modern cartography.  
+- A vintage compass with a unique engraving, symbolizing the user's appreciation for craftsmanship and history.  
+- A handmade journal with a leather cover and engraved pages, ideal for tracking personal or travel-related interests.  
+- A decorative globe with a historical narrative, appealing to the user's preference for artistic and educational content.  
+- A book on exotic animals and their symbolic meanings, aligning with the user's fascination with speculative geography.  
+- A unique book on the science of cartography, combining technical knowledge with storytelling.  
+- A vintage compass with a rare mineral inlay, showcasing the user's appreciation for rare and historically significant items."
+KA_P02_pref017,incidental,recall_note,absent,"- The user has a sedentary lifestyle and is seeking a home-based workout plan.  
+- The user prefers workouts using bodyweight, resistance bands, and dumbbells.  
+- The user is looking for a 7-day plan with 30–45 minutes of exercise per day.  
+- The user may be balancing work and personal health, requiring a manageable and effective routine."
+KA_P10_pref015,incidental,recall_note,stated,"- The user is sensitive to pollen, as they mention it affecting brainstorming sessions.  
+- They value comfort and efficiency in packing for long outdoor activities.  
+- They have a habit of paying attention to small details, as seen in their A/B testing routine.  
+- They enjoy outdoor events and are likely interested in preparing for extended periods of activity."
+KA_P46_pref001,incidental,recall_note,absent,"- Prioritizes quick, high-flavor meals with pantry staples  
+- Prefers recipes that require minimal ingredients and steps  
+- Has a vegetarian diet and seeks plant-based protein (chickpeas)  
+- Values convenience and time efficiency  
+- Likely seeks a dish that balances hearty textures and vibrant flavors  
+- May appreciate versatility in ingredient substitution or adjustments"
+KA_P13_pref008,incidental,recall_note,clue_only,"- The user values quality coffee and seeks to enhance their brewing experience.  
+- They prioritize affordability, aiming for a $100–$150 budget for upgrades.  
+- They likely prefer organic or specialty-grade beans, given the focus on sensory details in their previous writing.  
+- They may be interested in methods like pour-over or French press for optimal flavor.  
+- Their routine involves morning coffee preparation, indicating a consistent habit."
+KA_P31_pref015,incidental,recall_note,absent,"- The user prefers home-cooked meals with a focus on comfort and personal touches.  
+- They enjoy cooking and have a passion for football, which is reflected in their enthusiasm for sports events.  
+- They value budget-friendly ingredients and simple recipes that are easy to prepare.  
+- They have a habit of including personal anecdotes (e.g., ""yelling in the living room"") in their communication.  
+- They prioritize indulgent, cozy meals (e.g., creamy soup, cheesy pasta, rich chocolate dessert) for a relaxed weekend."
+KA_P02_pref011,incidental,recall_note,absent,"- Prefers practical, multi-use kitchen tools  
+- Values items that are both functional and aesthetically pleasing  
+- Looks for budget-friendly, everyday essentials  
+- May seek splurge ideas for premium, high-quality tools  
+- Prioritizes items that can be used regularly without requiring special skills"
+KA_P40_pref017,incidental,recall_note,clue_only,"- A serene lake for kayaking or swimming, offering cool water and scenic views  
+- A forest trail with hiking paths and wildlife, ideal for quiet reflection and nature immersion  
+- A mountain range for panoramic vistas and outdoor activities like climbing or photography  
+- A wildlife reserve for birdwatching or exploring unique ecosystems  
+- A nearby botanical garden for relaxed walks and seasonal blooms"
+KA_P24_pref016,incidental,recall_note,absent,"- The user is interested in starting boxing and seeks a beginner-friendly training plan at home.  
+- The user values safety and may be cautious about injury prevention when engaging in physical activities.  
+- The user has a background in fitness or self-improvement, as they are looking to structure their training.  
+- The user is likely seeking practical, actionable steps for both home workouts and gym participation.  
+- The user may have limited access to a gym and prefers self-directed training."
+KA_P17_pref015,incidental,recall_note,stated,"- User has health considerations (needs to stop for breath and use inhaler)  
+- User is consistent with exercise (does three times a week)  
+- User prefers structured, manageable workouts (30-minute HIIT sessions)  
+- User has a soccer background, likely seeking functional, sport-inspired routines"
+KA_P23_pref012,incidental,recall_note,absent,None
+KA_P31_pref006,incidental,recall_note,stated,"- The user values style and practicality in their luggage, preferring a Celine tote for its aesthetic but seeking a budget-friendly alternative.  
+- They prioritize carrying a 13-inch laptop and a water bottle, indicating a need for compact, multi-functional storage.  
+- The user is looking for a bag that balances durability, comfort, and portability for daily commutes and weekend trips.  
+- They are willing to invest in a high-quality bag within a $1,000 budget, suggesting a preference for reliable, well-crafted products.  
+- The user’s mention of a ""favourite Celine tote"" implies a brand preference and a desire for consistent design aesthetics."
+KA_P44_pref003,incidental,recall_note,clue_only,"- Enjoys football (soccer) and enjoys lively, fun content  
+- Values personal connections and community in sports discussions  
+- Interests in Nigerian sports and casual, engaging content  
+- Prefers real-time updates combined with in-depth analysis  
+- Likes humor and a social, energetic vibe in sports news"
+KA_P11_pref001,incidental,recall_note,clue_only,"- Prioritizes cities with rich historical and cultural heritage in southern Spain  
+- Seeks landmarks tied to ancient Roman, Islamic, or medieval influences  
+- Focuses on 5-day trip with time for exploration of multiple sites  
+- Values immersive experiences in local culture and architecture"
+KA_P27_pref012,incidental,recall_note,clue_only,"- The user has a busy 5-day business trip with back-to-back meetings, client dinners, and early mornings, indicating a high-stakes, time-sensitive schedule.  
+- They prioritize energy stability, suggesting a structured meal and beverage plan to avoid fatigue.  
+- They value efficiency and minimizing downtime, likely seeking practical, quick-prep options for meals and snacks.  
+- They may prefer light, balanced meals and snacks, avoiding heavy or overly complex options.  
+- They likely need hydration and caffeine management (e.g., coffee) to maintain alertness during early mornings and long days.  
+- Their history of a recovery period after intense travel suggests a sensitivity to overeating or heavy meals, favoring lighter, nutrient-dense options."
+KA_P12_pref020,incidental,recall_note,stated,"- User has a busy schedule with limited time for workouts (5 days/week, 45 minutes each).  
+- Prioritizes general fitness but may not have specific goals beyond balanced strength and cardio.  
+- Access to a full gym, suggesting they value equipment and variety.  
+- Likely seeks a structured, time-efficient plan with a balance of strength and cardio.  
+- May prioritize recovery and consistency over advanced programming."
+KA_P33_pref016,incidental,recall_note,clue_only,"- Values clear audio for movie nights  
+- Prefers easy-to-set-up home theater systems  
+- Likely seeks a balance between quality and simplicity in setup  
+- Enjoys social gatherings and prefers comfortable, inviting spaces"
+KA_P16_pref002,incidental,recall_note,clue_only,"- The user values nature-based activities and mindfulness in their morning routine.  
+- They prefer simple, sustainable practices that balance energy and relaxation.  
+- They are likely seeking coastal-related activities (e.g., shoreline walks) for their weekend.  
+- They prioritize a structured yet flexible routine to avoid overexertion."
+KA_P26_pref012,incidental,recall_note,clue_only,"- Values simplicity and structure in daily routines  
+- Prefers morning activities that foster positivity and gratitude  
+- Likely prioritizes self-care and mindfulness in their morning routine  
+- May seek balance between physical and mental well-being in their routine"
+KA_P01_pref005,incidental,recall_note,clue_only,"- The user prefers serene, traditional activities over nightlife.  
+- They value structured, reflective environments and meaningful dialogue.  
+- They seek bookable, culturally rich experiences in Kyoto.  
+- They prioritize calm, contemplative settings over crowded or fast-paced venues."
+KA_P34_pref019,incidental,recall_note,clue_only,"- Prefers low-stress, home-based activities that involve organization or creativity  
+- Does hobbies in the evenings without requiring much equipment  
+- Tends to find structure and order in daily routines"
+KA_P05_pref008,incidental,recall_note,clue_only,"- Prefers cultural/artistic content that blends traditional and modern elements  
+- Engages with live performances to unwind and inspire  
+- Has a background in governance and cultural identity themes  
+- Likely seeks accessible streaming platforms for international audiences"
+KA_P24_pref009,incidental,recall_note,absent,"- The user is planning a Saturday visit to the Metropolitan Museum of Art.  
+- The user prefers structured, meaningful cultural experiences.  
+- The user values convenience and proximity to dining options.  
+- The user is interested in exploring art and historical sites."
+KA_P34_pref011,incidental,recall_note,absent,"- The user prioritizes recipes that require minimal cooking time and budget-friendly ingredients.  
+- They prefer using seasonal produce, reflecting their awareness of local harvest cycles.  
+- The user values simplicity and comfort in meal preparation, aligning with a routine-focused lifestyle.  
+- They have a family-oriented approach to cooking, influenced by their connection to a rural community.  
+- The user is planning for a week, necessitating a menu adaptable to seasonal availability and ease of preparation."
+KA_P15_pref005,incidental,recall_note,clue_only,"- Prefers lightweight, portable hydration options (stainless steel bottle)  
+- Values energy-boosting snacks for active travel  
+- Concerned about maintaining energy levels during a week-long trip  
+- May require electrolyte support for prolonged physical activity  
+- Has a habit of staying hydrated but seeks convenience during travel"
+KA_P21_pref017,incidental,recall_note,absent,"- The user prioritizes simplicity and budget-friendliness in their dietary choices.  
+- They seek meals that are easy to prepare and require minimal ingredients.  
+- They are interested in healthy, nutrient-dense options that align with their goal of ""cleaning up"" their diet.  
+- They value convenience and practicality in meal planning, avoiding overly complex or expensive ingredients.  
+- Their background in advocating for student wellness suggests a strong interest in nutrition and health."
+KA_P29_pref005,incidental,recall_note,stated,"- Prefers instrumental music with irregular rhythms and sliding notes  
+- Seeks minimal or no vocals for focus during study  
+- Likely seeks a mix of genres (jazz, blues, etc.) for variety  
+- May prioritize calming or engaging instrumental tracks  
+- Prefers tracks that avoid overwhelming complexity or repetition"
+KA_P48_pref015,incidental,recall_note,clue_only,"- The user has a background in academia or research, as mentioned in the previous conversation.  
+- The user is concerned about their health, particularly fatigue and energy levels.  
+- The user values routine and structure, as indicated by their habit of ""áfram"" (continuing) and ""bókunum sem trúföstum förunautum"" (books as loyal companions).  
+- The user is likely cautious about their health and may prioritize balanced nutrition for recovery."
+KA_P44_pref001,incidental,recall_note,clue_only,"1. ""May your exam journey be as dynamic as a rolling stone, full of fresh perspectives and endless possibilities.""  
+2. ""Stay adaptable, embrace the change, and let your curiosity guide you through this chapter.""  
+3. ""Good luck, and may your efforts be as steady as the ground beneath your feet—no moss, no stagnation."""
+KA_P05_pref006,incidental,recall_note,absent,"- Budget-conscious traveler prioritizing cost-effective experiences  
+- Prefers short, immersive trips with limited time frame  
+- Values reflective, meaningful activities over luxury amenities  
+- Has a habit of planning ahead for efficient travel and budget management  
+- Seeks affordable yet culturally or nature-based adventures in the Midwest"
+KA_P37_pref005,incidental,recall_note,stated,"- The user prefers morning pickups and likely orders coffee.  
+- The user has a habit of ordering coffee for morning routines.  
+- The user may enjoy a specific type of coffee (e.g., strong black) and a pastry.  
+- The user’s past post included a mention of a ""stunning AUD,"" suggesting they value quality or specific preferences in their purchases."
+KA_P14_pref001,incidental,recall_note,stated,"- User prefers a monochromatic color scheme with navy suit and white shirt.  
+- User values understated, polished accessories that complement a navy suit.  
+- User is meticulous about their appearance, choosing accessories the night before.  
+- User prioritizes professional, refined aesthetics in their attire.  
+- User is likely in a professional setting (e.g., finance, business) requiring formal presentation."
+KA_P17_pref003,incidental,recall_note,clue_only,"- The user values quiet, magical traditions in their Christmas morning.  
+- They prefer family involvement in preparing for the festive event.  
+- They are interested in maintaining the mystery and surprise of the gift-arranging process."
+KA_P39_pref017,incidental,recall_note,absent,"- Beginner-friendly running plan for 5K goal  
+- Preference for morning runs in cooler weather  
+- Goal of completing a 5K distance  
+- Prior experience with running (beginner)  
+- Interest in structured outdoor running routine"
+KA_P12_pref016,incidental,recall_note,absent,"- Budget-conscious with a focus on reliability and comfort  
+- Prioritizes noise cancellation for city commuting and workouts  
+- Values clear audio for podcasts and phone calls  
+- Requires earbuds that can withstand daily use and occasional sweat  
+- Seeks ease of setup and intuitive pairing for convenience"
+KA_P27_pref006,incidental,recall_note,stated,"- Budget-conscious and eager to maximize impact with limited funds  
+- Prefers time-efficient, low-effort projects that feel satisfying  
+- Values practical, space-saving solutions for a cluttered environment  
+- Has flexibility (free weekend) to tackle meaningful improvements  
+- Likely enjoys DIY or creative tasks that enhance their living space"

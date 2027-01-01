@@ -19,6 +19,10 @@ Usage: exp2_oracle_context.py {gpt|slm}     (slm-worker is internal: one process
        exp2_oracle_context.py slm planner   Exp 6 (KnowAct Act only): PLANNER_MODEL plans what to look for and extracts the
                                             preferences, SLM_MODEL only answers, see PlannerJobs; results in
                                             exp6_planner_<model>/
+       exp2_oracle_context.py slm diag      Exp 7 (KnowAct Act only): conditions that locate the remaining failures, see
+                                            DiagJobs; results in exp7_diag_<model>/. judge_notes.py is its other half.
+       exp2_oracle_context.py slm sft       Exp 8: notes by few-shot or fine-tuned SLM_MODEL, see SftJobs. Started by
+                                            train_sft.py, which trains the adapters first; results in exp8_sft_<model>/
 
 Conditions: explicit / incidental / inferential. The oracle chunk (the one carrying the target preference) is
             prepended as chat history, then the Know question / Act scenario. No zero-memory baseline is run.
@@ -28,14 +32,14 @@ Judge (JUDGE_MODEL):
                                                             zero-memory response to compare against)
 Output: results/<RUN_NAME>/exp2_<model>/{gen/*.jsonl, judge.jsonl}, then analyze.py.
 """
-import hashlib, json, os, re, subprocess, sys, tempfile, threading, time, zlib
+import hashlib, json, os, random, re, subprocess, sys, tempfile, threading, time, zlib
 from pathlib import Path
 
 import analyze
 import memorycode
 import mpt
-from common import (EXIT_FATAL, EXPR, MAX_PASSES, RUN, Fatal, Incomplete, Jsonl, Run, backoff, device, entry, final_answer,
-                    load_chunks, load_tests, log, model_path, now, read_json, read_jsonl, run_pool)
+from common import (EXIT_FATAL, EXPR, INDIRECT, MAX_PASSES, PREFILL, RUN, Fatal, Incomplete, Jsonl, Run, backoff, device,
+                    entry, final_answer, load_chunks, load_tests, log, model_path, now, read_json, read_jsonl, run_pool)
 
 GPT = os.environ["GPT_MODEL"]
 SLM = os.environ["SLM_MODEL"]
@@ -229,7 +233,21 @@ def parse_score(text):
 
 # ── Jobs ──
 
-class Jobs:
+class Hooks:
+    """How the workers generate a key. The defaults are a plain SLM_MODEL reply."""
+
+    def answer_model(self, key):
+        return SLM
+
+    def prefix(self, key):
+        """Text the reply starts with; the model writes what follows."""
+        return ""
+
+    def thinking(self, key):
+        return True
+
+
+class Jobs(Hooks):
     """A job key is (test_id, cond, task)."""
 
     def __init__(self, tests):
@@ -389,7 +407,126 @@ class PlannerJobs(ActJobs):
             request=request, focus=NOTE_FOCUS)}]
 
 
-class MPTJobs:
+# ── Exp 7: where do the remaining failures come from? No training. ──
+
+class DiagJobs(ActJobs):
+    """Exp 7. A key is (test_id, cond, method):
+      gold_mixed  : exp6's recall_big note with the ground-truth preference inserted as one more line (indirect types).
+                    Below gold: a long note buries the preference
+      gold_only   : the ground-truth preference without the earlier conversation (cond "all": no expression type)
+      gold_big    : exp3's gold input, answered by NOTE_MODEL (indirect types). Well above gold: SLM_MODEL cannot apply
+                    what it is given; equal: look at the judge and the data instead
+      plan_forced : hint, with the thinking started for the model (PREFILL), so that it cannot skip it as in exp5"""
+
+    methods = ["gold_mixed", "gold_only", "gold_big", "plan_forced"]
+    conds = {"gold_mixed": INDIRECT, "gold_only": ("all",), "gold_big": INDIRECT, "plan_forced": EXPR}
+
+    def __init__(self, tests):
+        super().__init__(tests)
+        self.note_keys = []
+        self.keys = [(i, c, m) for m in self.methods for i in self.tests for c in self.conds[m]]
+
+    def answer_model(self, key):
+        return NOTE_MODEL if key[2] == "gold_big" else SLM
+
+    def prefix(self, key):
+        return PREFILL if key[2] == "plan_forced" else ""
+
+    def mixed(self, key):
+        """The recall_big note with the preference at a random but reproducible place."""
+        if self.gens is None:
+            self.gens = load_gen(RUN / ("exp6_planner_" + SLM.split("/")[-1]) / "gen")
+        note = self.gens[key[0], key[1], "recall_big_note"]["response"]
+        lines = [x for x in note.splitlines() if x.strip().strip(".").lower() not in ("", "none")]
+        at = random.Random(f"{SEED} {key[0]} {key[1]}").randrange(len(lines) + 1)
+        lines.insert(at, f"- {self.tests[key[0]]['preference_text']}")
+        return "\n".join(lines)
+
+    def messages(self, key):
+        gold = self.tests[key[0]]["preference_text"]
+        if key[2] == "gold_only":
+            return [{"role": "system", "content": SYSTEM_PROMPT + HINT + NOTE.format(note=gold)},
+                    {"role": "user", "content": self.query(key)}]
+        _, *hist, query = Jobs.messages(self, key)
+        note = "" if key[2] == "plan_forced" else NOTE.format(note=self.mixed(key) if key[2] == "gold_mixed" else gold)
+        return [{"role": "system", "content": SYSTEM_PROMPT + HINT + note}, *hist, query]
+
+
+# ── Exp 8: fine-tune SLM_MODEL to write the recall note. Cross-fitted over personas (train_sft.py). ──
+
+SFT_METHODS = ["recall_fs", "sft_gold", "sft_teacher"]
+FOLDS = 5
+
+
+def folds(every):
+    """persona -> fold. Every persona is evaluated once, by models that never saw it."""
+    personas = sorted({t["persona_id"] for t in every})
+    random.Random(SEED).shuffle(personas)
+    return {p: i % FOLDS for i, p in enumerate(personas)}
+
+
+def split(every, fold):
+    """(train, dev, held-out) tests of one fold. A tenth of the other personas is dev. Neither a held-out persona nor a
+    preference sentence one of them has is trained on."""
+    of = folds(every)
+    held = [t for t in every if of[t["persona_id"]] == fold]
+    pool = sorted(p for p, f in of.items() if f != fold)
+    random.Random(f"{SEED} dev {fold}").shuffle(pool)
+    dev = set(pool[:len(pool) // 10])
+    texts = {t["preference_text"].lower() for t in held}
+    rest = [t for t in every if of[t["persona_id"]] != fold and t["preference_text"].lower() not in texts]
+    return [t for t in rest if t["persona_id"] not in dev], [t for t in rest if t["persona_id"] in dev], held
+
+
+class SftJobs(ActJobs):
+    """Exp 8. The answer is the untrained SLM_MODEL's with exp3's hint and a note; the note prompt is exp3's recall.
+      recall_fs   : untrained, with three training examples in the prompt (the effect of the short format alone)
+      sft_gold    : fine-tuned to output the preference sentence, without thinking
+      sft_teacher : fine-tuned on PLANNER_MODEL's thinking and note from exp6 (recall_big), those that state the preference"""
+
+    methods = notes = SFT_METHODS
+
+    def __init__(self, tests):
+        super().__init__(tests)
+        self.every = load_tests(every=True)
+        self.fold = folds(self.every)
+        self.everyone, self._shots = ActJobs(self.every), {}  # builds the recall prompt of any test
+
+    def fold_of(self, key):
+        return self.fold[self.tests[key[0]]["persona_id"]]
+
+    def recall_prompt(self, test_id, cond):
+        return self.everyone.messages((test_id, cond, "recall_note"))
+
+    def shots(self, fold):
+        """One training test per expression type, from different personas."""
+        if fold not in self._shots:
+            train = split(self.every, fold)[0]
+            rng = random.Random(f"{SEED} shots {fold}")
+            personas = sorted({t["persona_id"] for t in train})
+            picked = rng.sample(personas, min(len(EXPR), len(personas)))
+            self._shots[fold] = [(rng.choice([t for t in train if t["persona_id"] == picked[n % len(picked)]]), c)
+                                 for n, c in enumerate(EXPR)]
+        return self._shots[fold]
+
+    def note_model(self, key):
+        method = key[2].removesuffix("_note")
+        return SLM if method == "recall_fs" else f"{SLM}@{adapter_dir(method, self.fold_of(key))}"
+
+    def thinking(self, key):
+        return key[2] != "sft_gold_note"
+
+    def messages(self, key):
+        if not key[2].endswith("_note"):
+            return super().messages(key)
+        shots = []
+        if key[2] == "recall_fs_note":
+            for t, c in self.shots(self.fold_of(key)):
+                shots += [*self.recall_prompt(t["test_id"], c), {"role": "assistant", "content": t["preference_text"]}]
+        return shots + self.recall_prompt(key[0], key[1])
+
+
+class MPTJobs(Hooks):
     """Same generation path as KnowAct; the key is (instance_id, cond, "call")."""
 
     def __init__(self):
@@ -444,7 +581,7 @@ class TransferJobs(MPTJobs):
         return [{"role": "system", "content": text}, user]
 
 
-class MemoryCodeJobs:
+class MemoryCodeJobs(Hooks):
     """Short-history dialogues only; the key is (dialogue-query, condition, "code")."""
 
     def __init__(self):
@@ -462,14 +599,21 @@ def dataset_jobs():
             ActJobs(load_tests()) if dataset == "act" else
             NoteJobs(load_tests()) if dataset == "notes" else PlanJobs(load_tests()) if dataset == "plan" else
             TransferJobs() if dataset == "transfer" else PlannerJobs(load_tests()) if dataset == "planner" else
+            DiagJobs(load_tests()) if dataset == "diag" else SftJobs(load_tests()) if dataset == "sft" else
             Jobs(load_tests()))
 
 
 def run_name(model):
+    dataset = os.environ.get("DATASET")
     prefix = {"mpt": "exp2_mpt_", "memorycode": "exp2_memorycode_", "act": "exp3_act_", "notes": "exp4_notes_",
-              "plan": "exp5_plan_", "transfer": "exp5_transfer_",
-              "planner": "exp6_planner_"}.get(os.environ.get("DATASET"), "exp2_")
-    return prefix + model.split("/")[-1]
+              "plan": "exp5_plan_", "transfer": "exp5_transfer_", "planner": "exp6_planner_", "diag": "exp7_diag_",
+              "sft": "exp8_sft_"}.get(dataset, "exp2_")
+    # a LIMIT trial of exp8 trains on LIMIT examples: its adapters and notes must not be taken for the full run's
+    return prefix + model.split("/")[-1] + ("_trial" if dataset == "sft" and os.environ.get("LIMIT") else "")
+
+
+def adapter_dir(method, fold):
+    return RUN / run_name(SLM) / "adapters" / f"{method}_fold{fold}"
 
 
 def key_of(r):
@@ -520,7 +664,9 @@ def slm_worker(keys_file, out_path):
     from transformers import AutoModelForCausalLM, AutoTokenizer
     jobs, gpu, dev = dataset_jobs(), os.environ.get("GPU_ID"), device()
     run = Run(run_name(SLM))
-    path = model_path(os.environ.get("WORKER_MODEL") or SLM)  # set for the notes of another model
+    # WORKER_MODEL is set for another model than SLM_MODEL; "model@dir" adds the LoRA adapter saved in dir
+    name, _, adapter = (os.environ.get("WORKER_MODEL") or SLM).partition("@")
+    path = model_path(name)
     tk = AutoTokenizer.from_pretrained(path, padding_side="left")
     dtype = (torch.float32 if dev == "cpu" else
              torch.bfloat16 if torch.cuda.is_bf16_supported(including_emulation=False) else torch.float16)
@@ -531,12 +677,15 @@ def slm_worker(keys_file, out_path):
             raise Fatal(f"{path} does not fit on GPUs {gpu}: raise PLANNER_GPUS or use a smaller PLANNER_MODEL")
     else:
         m = AutoModelForCausalLM.from_pretrained(path, dtype=dtype).to(dev).eval()
-    log(f"worker gpu={gpu} device={dev} dtype={dtype}")
+    if adapter:
+        from peft import PeftModel
+        m = PeftModel.from_pretrained(m, adapter).merge_and_unload().eval()
+    log(f"worker gpu={gpu} device={dev} dtype={dtype}" + (f" adapter={Path(adapter).name}" if adapter else ""))
     eos = torch.tensor(m.generation_config.eos_token_id, device=dev)
     out = Jsonl(Path(out_path))
 
-    items = [(tuple(k), tk.apply_chat_template(jobs.messages(k), add_generation_prompt=True, enable_thinking=True,
-                                               tokenize=False)) for k in read_json(keys_file)]
+    items = [(k, tk.apply_chat_template(jobs.messages(k), add_generation_prompt=True, enable_thinking=jobs.thinking(k),
+                                        tokenize=False) + jobs.prefix(k)) for k in map(tuple, read_json(keys_file))]
     items.sort(key=lambda x: len(x[1]))  # similar lengths together: less padding
 
     def step(part):
@@ -551,7 +700,7 @@ def slm_worker(keys_file, out_path):
         for (key, _), n_in, g in zip(part, ids["attention_mask"].sum(1).tolist(), gen):
             end = torch.isin(g, eos).nonzero()
             n = int(end[0]) + 1 if len(end) else len(g)
-            think, answer = split_think(tk.decode(g[:n], skip_special_tokens=True))
+            think, answer = split_think(jobs.prefix(key) + tk.decode(g[:n], skip_special_tokens=True))
             rows.append(as_row(key, response=answer, thinking=think, input_tokens=n_in, output_tokens=n,
                                thinking_tokens=len(tk(think)["input_ids"]), finish_reason="stop" if len(end) else "length",
                                latency=sec, batch_size=len(part), seed=seed, gpu=gpu, dtype=str(dtype)))
@@ -560,15 +709,15 @@ def slm_worker(keys_file, out_path):
     run_batches(items, 1 if split else int(os.environ.get("SLM_BATCH") or 32), step, lambda it, e: run.error(it[0], e, gpu=gpu))
 
 
-def spawn_worker(gen_dir, slot, gpu, keys):
+def spawn_worker(gen_dir, slot, gpu, keys, script=(__file__, "slm-worker")):
     with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False) as f:
         json.dump(keys, f)
     n = os.environ.get("WORKER_THREADS") or "4"
     env = {**os.environ, "CUDA_VISIBLE_DEVICES": str(slot), "GPU_ID": gpu, "OMP_NUM_THREADS": n, "MKL_NUM_THREADS": n}
-    return subprocess.Popen([sys.executable, "-u", __file__, "slm-worker", f.name, str(gen_dir / f"gpu{gpu}.jsonl")], env=env)
+    return subprocess.Popen([sys.executable, "-u", *script, f.name, str(gen_dir / f"gpu{gpu}.jsonl")], env=env)
 
 
-def supervise(run, pending, total, gen_dir, gpus, spawn=spawn_worker, poll=30):
+def supervise(run, pending, total, gen_dir, gpus, spawn=spawn_worker, poll=30, stage="gen"):
     """Split the pending jobs over the GPUs. When a worker dies or hangs, the next pass gives its
     leftovers to the workers that are still healthy."""
     alive, n = [], 0  # (indexes inside the container, physical ids); one entry may be a group, "4,5,6,7"
@@ -580,7 +729,7 @@ def supervise(run, pending, total, gen_dir, gpus, spawn=spawn_worker, poll=30):
         todo = pending()
         if not todo:
             return 0
-        log(f"gen pass {p + 1}: {len(todo)} jobs on GPUs {[g for _, g in alive]}")
+        log(f"{stage} pass {p + 1}: {len(todo)} jobs on GPUs {[g for _, g in alive]}")
         procs = {(s, g): spawn(gen_dir, s, g, todo[i::len(alive)]) for i, (s, g) in enumerate(alive)}
         size = lambda g: (gen_dir / f"gpu{g}.jsonl").stat().st_size if (gen_dir / f"gpu{g}.jsonl").exists() else 0
         start = {w: size(w[1]) for w in procs}
@@ -594,7 +743,7 @@ def supervise(run, pending, total, gen_dir, gpus, spawn=spawn_worker, poll=30):
                     elif x.poll() is None and time.time() - seen[w][1] > STALL_SEC:
                         log(f"worker gpu={w[1]} wrote nothing for {STALL_SEC}s, killing it")
                         x.kill()
-                run.status("gen", total - len(pending()), total)
+                run.status(stage, total - len(pending()), total)
         finally:  # no orphan may keep a GPU while the restarted parent spawns new ones
             for x in procs.values():
                 if x.poll() is None:
@@ -603,7 +752,7 @@ def supervise(run, pending, total, gen_dir, gpus, spawn=spawn_worker, poll=30):
             if x.returncode == EXIT_FATAL:
                 raise Fatal(f"worker gpu={w[1]} stopped, see the log above")
             if x.returncode:
-                run.error(["worker", w[1]], RuntimeError(f"exit code {x.returncode}"), stage="gen")
+                run.error(["worker", w[1]], RuntimeError(f"exit code {x.returncode}"), stage=stage)
                 if size(w[1]) == start[w]:
                     log(f"GPU {w[1]} made no progress, not using it again in this session")
                     alive.remove(w)
@@ -614,9 +763,61 @@ def supervise(run, pending, total, gen_dir, gpus, spawn=spawn_worker, poll=30):
 
 # ── Main ──
 
+def sampling(repo):
+    """The sampling settings a model generates with."""
+    g = read_json(Path(model_path(repo)) / "generation_config.json")
+    return {k: g.get(k) for k in ("do_sample", "temperature", "top_p", "top_k")}
+
+
+def slm_params():
+    return dict(max_new_tokens=MAX_NEW_TOKENS, enable_thinking=True, seed=SEED, **sampling(SLM))
+
+
+def digest(*texts):
+    return hashlib.sha256("|".join(texts).encode()).hexdigest()[:16]
+
+
+def require(dataset):
+    """Exp 7 and 8 reuse exp3 and exp6 from the same RUN_NAME. Stop before any generation if they are not there."""
+    model = SLM.split("/")[-1]
+    exp3_, exp6_ = RUN / f"exp3_act_{model}", RUN / f"exp6_planner_{model}"
+    for path in (exp3_ / "judge.jsonl", exp6_ / "judge.jsonl", exp6_ / "gen"):
+        if not path.exists():
+            raise Fatal(f"{path} not found. exp{7 if dataset == 'diag' else 8} needs the exp3 and exp6 results under the "
+                        "same RUN_NAME: see run_exp7.sh.")
+    noted = {key_of(r) for r in load_gen(exp6_ / "gen").values()}
+    missing = [t for t in load_tests() for c in INDIRECT if (t["test_id"], c, "recall_big_note") not in noted]
+    if missing:
+        raise Fatal(f"{exp6_} has no recall_big note for {len(missing)} test x expression pairs. Finish exp6 first.")
+
+
+def teacher_pass():
+    """(test_id, cond) whose exp6 recall_big note was judged to state the preference (exp7-notes)."""
+    path = RUN / f"exp7_notes_{SLM.split('/')[-1]}" / "note_judge.jsonl"
+    return {(r["test_id"], r["cond"]) for r in read_jsonl(path) if r["task"] == "recall_big_note" and r["score"] == "pass"}
+
+
+def require_teacher():
+    path = RUN / f"exp7_notes_{SLM.split('/')[-1]}" / "note_judge.jsonl"
+    judged = sum(r["task"] == "recall_big_note" for r in read_jsonl(path))
+    if judged < len(EXPR) * len(load_tests()):
+        raise Fatal(f"{path} has {judged} recall_big judgements. sft_teacher picks its training data from them: "
+                    "run exp7-notes first.")
+
+
+def sft_config(train):
+    """train: the training settings of train_sft.py."""
+    # the teacher is whatever wrote exp6's notes, not what the env file says now
+    teacher = read_json(RUN / f"exp6_planner_{SLM.split('/')[-1]}" / "config.json")["settings"]["note_model"]
+    return dict(model=SLM, generation=slm_params(), dataset="sft", methods=SFT_METHODS, teacher=teacher,
+                train=train, judge_model=JUDGE, judge_params=JUDGE_PARAMS,
+                prompts=digest(SYSTEM_PROMPT, HINT, NOTE, NOTE_PROMPT, NOTE_REQUEST, NOTE_FOCUS, ACT_JUDGE))
+
+
 def main(backbone, dataset="knowact"):
     os.environ["DATASET"] = dataset  # inherited by the GPU workers
-    is_mpt, is_code, is_act = dataset == "mpt", dataset == "memorycode", dataset in ("act", "notes", "plan", "planner")
+    is_mpt, is_code = dataset == "mpt", dataset == "memorycode"
+    is_act = dataset in ("act", "notes", "plan", "planner", "diag", "sft")
     is_transfer = dataset == "transfer"
     model = GPT if backbone == "gpt" else SLM
     run = Run(run_name(model))
@@ -629,9 +830,7 @@ def main(backbone, dataset="knowact"):
     else:
         if not (is_mpt or is_code or is_transfer) and not os.environ.get("OPENAI_API_KEY"):
             log("WARNING: OPENAI_API_KEY is empty. Generation will run, but judging needs the key.")
-        g = read_json(Path(model_path(SLM)) / "generation_config.json")
-        params = dict(max_new_tokens=MAX_NEW_TOKENS, enable_thinking=True, seed=SEED,
-                      **{k: g.get(k) for k in ("do_sample", "temperature", "top_p", "top_k")})
+        params = slm_params()
     if is_mpt:
         run.check_config(dict(model=model, generation=params, dataset="mpt", include_calls=mpt.INCLUDE_CALLS,
                               prompts=hashlib.sha256((mpt.SYSTEM + mpt.USER_TMPL).encode()).hexdigest()[:16]))
@@ -648,19 +847,22 @@ def main(backbone, dataset="knowact"):
         run.check_config(dict(model=model, generation=params, dataset="plan", judge_model=JUDGE, judge_params=JUDGE_PARAMS,
                               prompts=hashlib.sha256("|".join((SYSTEM_PROMPT, HINT, PLAN, ACT_JUDGE)).encode())
                               .hexdigest()[:16]))
+    elif dataset == "diag":
+        require("diag")
+        run.check_config(dict(model=model, generation=params, dataset="diag", methods=jobs.methods, big_model=NOTE_MODEL,
+                              big_generation=sampling(NOTE_MODEL), judge_model=JUDGE, judge_params=JUDGE_PARAMS,
+                              prompts=digest(SYSTEM_PROMPT, HINT, NOTE, PREFILL, ACT_JUDGE)))
+    elif dataset == "sft":  # train_sft.py has checked the settings, the training ones included
+        pass
     elif dataset == "planner":
-        g2 = read_json(Path(model_path(PLANNER_MODEL)) / "generation_config.json")
         run.check_config(dict(model=model, generation=params, dataset="planner", methods=jobs.methods,
-                              note_model=PLANNER_MODEL, note_generation={k: g2.get(k) for k in ("do_sample", "temperature",
-                                                                                            "top_p", "top_k")},
+                              note_model=PLANNER_MODEL, note_generation=sampling(PLANNER_MODEL),
                               judge_model=JUDGE, judge_params=JUDGE_PARAMS, prompts=hashlib.sha256("|".join(
                                   (SYSTEM_PROMPT, HINT, NOTE, NOTE_PROMPT, NOTE_REQUEST, NOTE_FOCUS, PLANNER_PROMPT,
                                    PLAN_GUIDE, ACT_JUDGE)).encode()).hexdigest()[:16]))
     elif dataset == "notes":
-        g2 = read_json(Path(model_path(NOTE_MODEL)) / "generation_config.json")
         run.check_config(dict(model=model, generation=params, dataset="notes", methods=NOTE_METHODS, conds=list(jobs.conds),
-                              note_model=NOTE_MODEL, note_generation={k: g2.get(k) for k in ("do_sample", "temperature",
-                                                                                            "top_p", "top_k")},
+                              note_model=NOTE_MODEL, note_generation=sampling(NOTE_MODEL),
                               judge_model=JUDGE, judge_params=JUDGE_PARAMS, prompts=hashlib.sha256(
                                   "|".join((SYSTEM_PROMPT, HINT, NOTE, CUE_PROMPT, APPLY, ACT_JUDGE)).encode()).hexdigest()[:16]))
     elif is_act:
@@ -703,7 +905,13 @@ def main(backbone, dataset="knowact"):
             return as_row(key, response=text.strip(), **meta)
         left = run_pool(run, "gen", gen_pending, do_gen, Jsonl(gen_dir / "api.jsonl"), API_WORKERS, len(jobs.keys))
     else:
-        left = supervise(run, gen_pending, len(jobs.keys), gen_dir, os.environ["GPU_IDS"].split(","))
+        left = 0
+        for wm in dict.fromkeys(map(jobs.answer_model, jobs.keys)):  # one set of workers per answering model
+            keys = [k for k in jobs.keys if jobs.answer_model(k) == wm]
+            if wm != SLM:
+                os.environ["WORKER_MODEL"] = wm
+            left += supervise(run, lambda: gen_pending(keys), len(keys), gen_dir, os.environ["GPU_IDS"].split(","))
+            os.environ.pop("WORKER_MODEL", None)
 
     if is_mpt or is_code or is_transfer:  # deterministic scoring, no judge
         (analyze.exp2_mpt if is_mpt else analyze.exp2_memorycode if is_code else analyze.exp5_transfer)(run.dir)
@@ -737,7 +945,8 @@ def main(backbone, dataset="knowact"):
     left += run_pool(run, "judge", judge_pending, do_judge, Jsonl(jpath), API_WORKERS, len(judgeable))
 
     # ── Stage 3: metrics ──
-    {"act": analyze.exp3, "notes": analyze.exp4, "plan": analyze.exp5_plan, "planner": analyze.exp6}.get(dataset, analyze.exp2)(run.dir)
+    {"act": analyze.exp3, "notes": analyze.exp4, "plan": analyze.exp5_plan, "planner": analyze.exp6, "diag": analyze.exp7,
+     "sft": analyze.exp8}.get(dataset, analyze.exp2)(run.dir)
     run.status("incomplete" if left else "finished", len(judgeable) - len(judge_pending()), len(jobs.keys))
     if left:
         raise Incomplete(f"{left} items failed, see {run.dir / 'errors.jsonl'}")
@@ -749,6 +958,6 @@ if __name__ == "__main__":
     if sys.argv[1:] == ["judge-check"]:
         entry(judge_check)
     if sys.argv[1:] not in (["gpt"], ["slm"], ["slm", "mpt"], ["slm", "memorycode"], ["slm", "act"], ["slm", "notes"],
-                            ["slm", "plan"], ["slm", "transfer"], ["slm", "planner"]):
-        sys.exit("usage: exp2_oracle_context.py {gpt|slm} | slm {mpt|memorycode|act|notes|plan|transfer|planner}")
+                            ["slm", "plan"], ["slm", "transfer"], ["slm", "planner"], ["slm", "diag"]):
+        sys.exit("usage: exp2_oracle_context.py {gpt|slm} | slm {mpt|memorycode|act|notes|plan|transfer|planner|diag}")
     entry(lambda: main(*sys.argv[1:]))

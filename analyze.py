@@ -5,12 +5,14 @@ Usage: analyze.py      (every experiment under results/<RUN_NAME>)
 """
 import csv
 import json
+import re
 
 import numpy as np
 
 import memorycode
 import mpt
-from common import EXPR, RUN, entry, final_answer, load_tests, log, read_json, read_jsonl, wrote_notes
+from common import (EXPR, INDIRECT, PREFILL, RUN, entry, final_answer, load_chunks, load_tests, log, read_json, read_jsonl,
+                    wrote_notes)
 
 KS = [1, 3, 5, 10, 20]
 COVER = [0.5, 0.8, 0.9, 0.95, 1.0]
@@ -342,7 +344,7 @@ def exp3(d, methods=METHODS, pairs=DIFFS, conds=EXPR, notes=("recall_note", "ext
     exp2 run beside it, if that one used the same model, generation settings and judge."""
     tests = {t["test_id"]: t for t in load_tests()}
     score = {(r["test_id"], r["cond"], r["task"]): r["score"] == "pass" for r in read_jsonl(d / "judge.jsonl")}
-    model = d.name.split("_", 2)[2]
+    model = d.name.split("_", 2)[2].removesuffix("_trial")  # exp8 trials read the same earlier runs
     for prefix, keep in bases:  # earlier runs under the same RUN_NAME
         base = d.with_name(prefix + model)
         if not (base / "config.json").exists():
@@ -355,6 +357,9 @@ def exp3(d, methods=METHODS, pairs=DIFFS, conds=EXPR, notes=("recall_note", "ext
             m = "exp2" if keep is None else r["task"]
             if (r["task"] == "act" if keep is None else r["task"] in keep):
                 score[r["test_id"], r["cond"], m] = r["score"] == "pass"
+    for (i, c, m), v in list(score.items()):
+        if c == "all":  # exp7 gold_only has no conversation: one answer stands for every expression type
+            score.update({(i, x, m): v for x in conds})
     items = [dict(test_id=i, persona=t["persona_id"], preference_type=t["preference_type"], expression=c,
                   **{m: score[i, c, m] for m in methods if (i, c, m) in score}) for i, t in tests.items() for c in conds]
     metrics, diffs = [], []
@@ -377,7 +382,7 @@ def exp3(d, methods=METHODS, pairs=DIFFS, conds=EXPR, notes=("recall_note", "ext
     save(d / "items.csv", items)
     gens = {(r["test_id"], r["cond"], r["task"]): r for p in sorted((d / "gen").glob("*.jsonl")) for r in read_jsonl(p)
             if r["test_id"] in tests}
-    gen_stats(d, gens, conds, (*notes, *methods))
+    gen_stats(d, gens, (*conds, "all"), (*notes, *methods))
     for s in metrics:
         if s["preference_type"] == "all":
             log(f"{s['condition']:12} {s['method']:8} n={s['n']} act={s['act']:.3f} [{s['act_lo']:.3f}, {s['act_hi']:.3f}]")
@@ -386,10 +391,118 @@ def exp3(d, methods=METHODS, pairs=DIFFS, conds=EXPR, notes=("recall_note", "ext
             log(f"{s['condition']:12} {s['method']:8} - {s['versus']:8} {s['diff']:+.3f} [{s['diff_lo']:+.3f}, {s['diff_hi']:+.3f}]")
 
 
+def passes(path, tasks=None):
+    """(test_id, cond, task) -> passed, from a judge log."""
+    return {(r["test_id"], r["cond"], r["task"]): r["score"] == "pass" for r in read_jsonl(path)
+            if tasks is None or r["task"] in tasks}
+
+
+def note_table(d, stated, score, methods):
+    """How often the notes state the preference (note_judge.jsonl), and the Act pass rate of the answers written with a
+    note that does or does not. gold_*: the same tests with the ground-truth preference as the note."""
+    tests = {t["test_id"]: t for t in load_tests()}
+    rows = []
+    for c in ["all", *EXPR]:
+        for m in methods:
+            part = [(tests[i]["persona_id"], v, score.get((i, e, m)), score.get((i, e, "gold")))
+                    for (i, e, task), v in stated.items() if task == f"{m}_note" and i in tests and c in ("all", e)]
+            if not part:
+                continue
+            s = dict(condition=c, method=m, n=len(part), n_stated=sum(v for _, v, _, _ in part))
+            put(s, "stated", ratio([p for p, *_ in part], [v for _, v, _, _ in part]))
+            for name, column, want in (("pass_stated", 2, True), ("pass_unstated", 2, False),
+                                       ("gold_stated", 3, True), ("gold_unstated", 3, False)):
+                sel = [x for x in part if x[1] == want and x[column] is not None]
+                put(s, name, ratio([x[0] for x in sel], [x[column] for x in sel]) if sel else (None, None, None))
+            rows.append(s)
+    save(d / "notes_stated.csv", rows)
+    f3 = lambda x: "  -  " if x is None else f"{x:.3f}"
+    for s in rows:
+        log(f"{s['condition']:12} {s['method']:11} n={s['n']} stated={s['stated']:.3f} pass|stated={f3(s['pass_stated'])} "
+            f"pass|not={f3(s['pass_unstated'])}")
+
+
+def exp7_notes(d):
+    """Exp 7a: the exp3 and exp6 notes."""
+    model = d.name.split("_", 2)[2]
+    score = {**passes(d.with_name("exp3_act_" + model) / "judge.jsonl", ("recall", "gold")),
+             **passes(d.with_name("exp6_planner_" + model) / "judge.jsonl", ("recall_big", "plan_big"))}
+    note_table(d, passes(d / "note_judge.jsonl"), score, ("recall", "recall_big", "plan_big"))
+
+
+def history_use(d, runs):
+    """Share of replies whose thinking has two or more words that only the earlier conversation has (not the request or
+    the instructions), and the same counted against another persona's conversation (placebo). Word match, so it is only
+    meaningful next to the placebo. runs: (directory, task) pairs."""
+    tests = load_tests(every=True)
+    at = {t["test_id"]: n for n, t in enumerate(tests)}
+    words = lambda text: set(re.findall(r"[a-z]{5,}", text.lower()))
+    chunks, common_words = {}, words(PREFILL)
+
+    def history(t, cond):
+        k = (t["persona_id"], cond)
+        if k not in chunks:
+            chunks[k] = {p: words(" ".join(m["content"] for m in c["messages"]))
+                         for c in load_chunks(*k) if c["is_target"] for p in c["contains_preferences"]}
+        return chunks[k][t["preference_id"]]
+
+    rows = []
+    for run, task in runs:
+        gens = {(r["test_id"], r["cond"]): r for p in sorted((run / "gen").glob("*.jsonl")) for r in read_jsonl(p)
+                if r["task"] == task and r["test_id"] in at}
+        for c in EXPR:
+            who, real, placebo = [], [], []
+            for (i, cond), r in gens.items():
+                if cond != c:
+                    continue
+                t = tests[at[i]]
+                # the first later test of another persona
+                other = next((x for x in tests[at[i] + 1:] + tests[:at[i]] if x["persona_id"] != t["persona_id"]), t)
+                thought, known = words(r.get("thinking") or "") - common_words, words(t["act_test"]["scenario"])
+                who.append(t["persona_id"])
+                real.append(len(thought & (history(t, c) - known)) >= 2)
+                placebo.append(len(thought & (history(other, c) - known)) >= 2)
+            if who:
+                s = dict(condition=c, method=task, n=len(who))
+                put(s, "uses_history", ratio(who, real))
+                put(s, "placebo", ratio(who, placebo))
+                rows.append(s)
+                log(f"{c:12} {task:11} thinking uses the conversation: {s['uses_history']:.3f} (placebo {s['placebo']:.3f})")
+    save(d / "history_use.csv", rows)
+
+
+def exp7(d):
+    """Diagnostic conditions against exp3 (hint, recall, gold) and exp6 (recall_big, plan_big) under the same RUN_NAME."""
+    base, big = ("hint", "recall", "gold"), ("recall_big", "plan_big")
+    exp3(d, [*base, *big, "gold_mixed", "gold_only", "gold_big", "plan_forced"],
+         [("gold_mixed", "gold"), ("gold_mixed", "recall_big"), ("gold_only", "gold"), ("gold_big", "gold"),
+          ("plan_forced", "hint"), ("plan_forced", "recall")], EXPR, (),
+         [("exp3_act_", base), ("exp6_planner_", big)])
+    model = d.name.split("_", 2)[2]
+    history_use(d, [(d.with_name("exp3_act_" + model), "hint"), (d, "plan_forced")])
+
+
+def exp8(d):
+    """Notes by few-shot or fine-tuned SLM_MODEL against exp3 (recall, gold) and exp6 (recall_big, plan_big)."""
+    base, big, new = ("recall", "gold"), ("recall_big", "plan_big"), ("recall_fs", "sft_gold", "sft_teacher")
+    sft = new[1:]
+    pairs = [("recall_fs", "recall"), *[(a, b) for a in sft for b in ("recall", "recall_fs", "recall_big", "plan_big")],
+             ("sft_teacher", "sft_gold"), *[("gold", a) for a in sft]]
+    exp3(d, [*base, *big, *new], pairs, EXPR, tuple(f"{m}_note" for m in new),
+         [("exp3_act_", base), ("exp6_planner_", big)])
+    if (d / "note_judge.jsonl").exists():
+        model = d.name.split("_", 2)[2].removesuffix("_trial")
+        score = {**passes(d / "judge.jsonl"), **passes(d.with_name("exp3_act_" + model) / "judge.jsonl", ("gold",))}
+        note_table(d, passes(d / "note_judge.jsonl"), score, new)
+
+
 def main():
     for d in sorted(RUN.glob("*")):
         if (d / "ranks.jsonl").exists():
             exp1(d)
+        elif d.name.startswith("exp7_notes_"):  # judgements only, no gen/
+            if (d / "note_judge.jsonl").exists():
+                exp7_notes(d)
         elif (d / "gen").exists():
             (exp2_mpt if d.name.startswith("exp2_mpt_") else
              exp2_memorycode if d.name.startswith("exp2_memorycode_") else
@@ -397,6 +510,8 @@ def main():
              exp5_plan if d.name.startswith("exp5_plan_") else
              exp5_transfer if d.name.startswith("exp5_transfer_") else
              exp6 if d.name.startswith("exp6_planner_") else
+             exp7 if d.name.startswith("exp7_diag_") else
+             exp8 if d.name.startswith("exp8_sft_") else
              exp4 if d.name.startswith("exp4_notes_") else exp2)(d)
 
 

@@ -5,8 +5,8 @@ COPY --from=ghcr.io/astral-sh/uv:0.11.23 /uv /bin/uv
 WORKDIR /app
 COPY pyproject.toml uv.lock ./
 RUN uv sync --frozen --no-install-project --no-cache
-COPY *.py entrypoint.sh ./
-RUN chmod -R a+rX /app/*.py && chmod a+rx entrypoint.sh
+COPY *.py entrypoint.sh note_labels.csv ./
+RUN chmod -R a+rX /app/*.py /app/note_labels.csv && chmod a+rx entrypoint.sh
 ARG GIT_COMMIT=unknown
 # Every path that is written to lives under /data (the only writable mount) or the /tmp tmpfs.
 ENV PATH=/app/.venv/bin:$PATH PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1 GIT_COMMIT=$GIT_COMMIT \

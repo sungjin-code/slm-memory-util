@@ -122,7 +122,7 @@ GPUS=6,7   # nvidia-smi 순서의 0~7
 CPUS=2     # 컨테이너당 코어 상한 (docker --cpus)
 ```
 
-`exp2-*`, `exp3-slm` ~ `exp6-slm`은 GPU당 worker 1개를 띄우고, `exp1*`과 `exp2-slm-memorycode`는 첫 번째 GPU만 씁니다. 한 번만 바꾸려면 `GPUS=4 CPUS=4 bash run.sh exp1`처럼 앞에 붙입니다. 같은 GPU를 쓰는 실험은 동시에 돌리지 마세요. `setup`, `test`, `analyze`는 CPU 2개입니다.
+`exp2-*`, `exp3-slm` ~ `exp8-slm`은 GPU당 worker 1개를 띄우고, `exp1*`과 `exp2-slm-memorycode`는 첫 번째 GPU만 씁니다. 한 번만 바꾸려면 `GPUS=4 CPUS=4 bash run.sh exp1`처럼 앞에 붙입니다. 같은 GPU를 쓰는 실험은 동시에 돌리지 마세요. `setup`, `test`, `analyze`는 CPU 2개입니다.
 
 예전 `.env`를 쓰고 있다면 `EXP*_GPUS`, `EXP*_CPUS`를 지우고 위 두 줄을 넣어야 합니다.
 
@@ -147,6 +147,9 @@ CPUS=2     # 컨테이너당 코어 상한 (docker --cpus)
       items.csv            # 테스트×조건별 판정 (추가 분석용)
       generation_stats.csv # 잘림 비율, 토큰, 지연 시간
     exp3_act_<모델>/         # gen/(메모와 답변), judge.jsonl, metrics.csv, differences.csv, items.csv, generation_stats.csv
+    exp7_notes_<모델>/       # check.csv(판정기 검증), note_judge.jsonl, notes_stated.csv
+    exp7_diag_<모델>/        # exp3와 같은 파일 + history_use.csv
+    exp8_sft_<모델>/         # adapters/, train/(학습 진행), exp3와 같은 파일, note_judge.jsonl, notes_stated.csv
     exp1_mpt/                # exp1과 같은 파일
     exp2_mpt_<모델>/         # gen/, metrics.csv(O/IMP/EXP-F1), items.csv, generation_stats.csv
     exp*/config.json       # 실험 설정과 git commit
@@ -465,7 +468,83 @@ bash run.sh exp6-slm           # 본 실행. 시험 실행분은 이어서 씁�
 
 이 `plan`은 `FAILURE_ANALYSIS.md`의 `plan` 조건(같은 모델, 한 번의 호출)이 아니므로 P1 판정에는 쓰지 않습니다.
 
-## 13. API 호출량
+## 13. 진단(exp7)과 메모 SFT(exp8)
+
+KnowAct Act에서 남은 실패가 어디서 오는지 가르고(exp7), 1.7B가 8B 없이 선호를 추출하도록 학습합니다(exp8).
+
+### 13.1 처음부터 실행
+
+이전 결과는 하나도 필요 없습니다. 새 `RUN_NAME`에서 exp3 → exp6 → exp7 → exp8을 차례로 만듭니다. 서버에 따로 올릴 파일도 없습니다(`git pull`이면 충분합니다).
+
+```bash
+git pull
+LIMIT=5 RUN_NAME=trial bash run_exp7.sh                   # 시험 실행: 전체 흐름을 테스트 5개로
+RUN_NAME=run3 nohup bash run_exp7.sh > run_exp7.out 2>&1 &   # 본 실행
+tail -f run_exp7.out                                      # 어느 단계인지
+bash run.sh status                                        # 실행 중인 단계의 진행률
+```
+
+스크립트는 build, test, judge-check, setup 뒤에 아래 단계를 하나씩 실행합니다. 뒤 단계가 앞 단계의 결과를 읽으므로 **한 단계가 실패하면 거기서 멈춥니다.** 원인을 고치고 같은 명령을 다시 실행하면 끝난 작업은 건너뜁니다.
+
+| 단계 | 내용 | 판정 API |
+|---|---|---|
+| `exp3-slm` | 9절. `hint`, `recall`, `extract`, `gold` (1.7B) | 12,000회 |
+| `exp6-slm` | 12절. `recall_big`, `plan_big`. **`PLANNER_MODEL=Qwen3-8B`, `PLANNER_GPUS=1`로 고정**(보고한 exp6과 같은 설정, `.env`보다 우선) | 6,000회 |
+| `exp7-notes` | 13.3절 | 9,160회 |
+| `exp7-slm` | 13.3절 | 8,000회 |
+| `exp8-slm` | 13.4절 | 18,000회 |
+
+`.env`의 `GPUS`, `CPUS`를 씁니다. 하나씩 직접 실행해도 됩니다(`RUN_NAME=run3 bash run.sh exp3-slm`). exp3·exp6 결과가 없거나 `exp7-notes`가 끝나지 않았으면 생성 전에 `FATAL`로 멈춥니다.
+
+### 13.2 재현 범위
+
+- 코드, 설정, seed, 검증 라벨(`note_labels.csv`, 메모 본문 포함)이 모두 저장소에 있어 같은 명령으로 전 과정을 다시 만들 수 있습니다. 설정과 git commit은 각 결과 폴더의 `config.json`에 남습니다.
+- **수치가 완전히 같게 나오지는 않습니다.** SLM은 배치 단위로 seed를 정하므로 GPU 수, `SLM_BATCH`, OOM에 따른 배치 축소, 중단 후 이어하기가 다르면 샘플이 달라집니다. judge API도 temperature 0이지만 결정적이지 않습니다. 같은 `GPUS`로 끊김 없이 돌려야 가장 가깝습니다.
+- 따라서 12절까지의 수치와 새 `run3`의 수치는 조금 다를 수 있습니다. 비교는 같은 `RUN_NAME` 안에서 하세요.
+
+### 13.3 exp7: 진단
+
+**`exp7-notes`** — gpt-5.1이 메모에 정답 선호가 적혔는지 판정합니다(`judge_notes.py`). 먼저 손으로 분류해 둔 메모 160건(`note_labels.csv`, 분류자 Claude)으로 판정기를 검증하고, **일치율이 0.85 미만이면 멈춥니다.** 불일치는 `exp7_notes_<모델>/check.csv`에 있습니다. `NOTE_JUDGE` 프롬프트를 고친 뒤에는 build하고 다시 실행하면 됩니다. 통과하면 `recall`, `recall_big`, `plan_big` 메모 9,000건을 판정합니다.
+
+**`exp7-slm`**
+
+| 조건 | 입력 | 가르는 것 | 답변 수 |
+|---|---|---|---|
+| `gold_mixed` | exp6의 `recall_big` 메모 중간에 정답 선호 한 줄을 섞음 (간접 표현) | `gold`보다 낮으면 긴 메모에 묻힘 | 2,000 |
+| `gold_only` | 정답 선호만, 이전 대화 없음 | `gold`보다 높으면 이전 대화가 방해 | 1,000 |
+| `gold_big` | `gold`와 같은 입력, `NOTE_MODEL`(8B)이 답변 (간접 표현) | 오르면 1.7B의 적용 한계, 같으면 채점·데이터를 의심 | 2,000 |
+| `plan_forced` | `hint`, thinking의 앞부분을 "이전 대화에서 말한 것부터 적는다"로 미리 채움 | P1 (planning) | 3,000 |
+
+`plan_forced`는 조건이 성립했는지 먼저 확인해야 합니다. `history_use.csv`의 `uses_history`(thinking에 이전 대화에만 있는 단어가 2개 이상)가 `hint`보다 뚜렷하게 높지 않으면 P1 판정에 쓰지 않습니다. `placebo`는 다른 페르소나의 대화로 센 값입니다.
+
+### 13.4 exp8: 메모 SFT
+
+입력은 exp3 `recall`과 같고 메모를 쓰는 방식만 다릅니다. 답변은 모두 학습하지 않은 1.7B가 `hint` 지시와 메모로 씁니다.
+
+| 조건 | 메모를 쓰는 모델 |
+|---|---|
+| `recall_fs` | 학습 없음. 학습 묶음의 예시 3개(표현 유형별 1개)를 프롬프트에 넣음 |
+| `sft_gold` | 정답 선호 한 줄을 thinking 없이 내도록 LoRA 학습 |
+| `sft_teacher` | exp6의 8B thinking + 메모를 따라 하도록 LoRA 학습. `exp7-notes`에서 선호가 적혔다고 판정된 것만 |
+
+- **5-fold:** 페르소나 50명을 10명씩 나눕니다. 각 어댑터는 36명으로 학습하고 4명은 dev loss 확인, 10명은 평가에 씁니다. 평가 페르소나의 선호 문장은 학습에서 뺍니다. 1,000개 테스트 모두 학습에 쓰지 않은 어댑터가 메모를 씁니다.
+- **학습 설정:** LoRA r=16, alpha 32, lr 1e-4, 3 epoch, batch 8. OOM이면 `SFT_MICRO_BATCH`(기본 4)를 반으로 줄이며, 결과는 달라지지 않습니다.
+- **복구:** 끝난 어댑터만 저장하므로 중간에 죽으면 그 어댑터만 처음부터 다시 학습합니다.
+- **`LIMIT`:** 시험용입니다. 평가할 `LIMIT`개 테스트에서 뽑은 예시 `LIMIT`개로 학습하므로 수치에는 의미가 없습니다. 결과는 `_trial` 폴더에 따로 둡니다.
+- **시간:** 로그의 `sec_per_step` × 약 6,500 step ÷ GPU 수로 가늠합니다(어댑터 10개).
+
+| 비교 (`differences.csv`) | 알 수 있는 것 |
+|---|---|
+| `sft_*` − `recall_fs` | 형식이 아니라 추론을 배웠는가 |
+| `sft_*` − `recall_big`, `plan_big` | 1.7B 단독이 8B 메모를 따라잡았는가 |
+| `sft_teacher` − `sft_gold` | 추론 과정을 가르칠 필요가 있는가 (학습 예시 수도 다름) |
+| `gold` − `sft_*` | 남은 여지 |
+
+학습에 정답 대화만 쓰므로 "관련 선호가 없으면 None"은 배우지 않습니다. 검색 결과를 넣는 실험에 이 어댑터를 그대로 쓰지 마세요.
+
+## 14. API 호출량
+
+`exp8-slm`은 판정에 18,000회(메모 9,000 + 답변 9,000), `exp7-slm`은 8,000회, `exp7-notes`는 9,160회를 씁니다.
 
 `exp6-slm`은 판정에 6,000회를 씁니다.
 
