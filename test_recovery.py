@@ -3,6 +3,10 @@ import json, os, subprocess, sys, tempfile
 from pathlib import Path
 
 T = Path(tempfile.mkdtemp())
+# ./run.sh test passes the env file into the container; the checks assume the code's defaults
+for name in ("PLANNER_MODEL PLANNER_GPUS NOTE_MODEL SEED MAX_NEW_TOKENS MAX_TOKENS SLM_BATCH EMBED_BATCH SFT_MICRO_BATCH "
+             "API_WORKERS WORKER_MODEL WORKER_SPLIT WORKER_STALL_SEC WORKER_THREADS MPT_INCLUDE_CALLS GPU_IDS").split():
+    os.environ.pop(name, None)
 os.environ.update(DATA_DIR=str(T), MODEL_DIR=str(T / "models"), RESULT_DIR=str(T / "results"), RUN_NAME="t", LIMIT="",
                   GPT_MODEL="gpt-x", SLM_MODEL="q/slm-x", EMBED_MODEL="b/emb-x", JUDGE_MODEL="judge-x",
                   JUDGE_REASONING="minimal", OPENAI_API_KEY="dummy", PASS_WAIT="0", MAX_PASSES="3")
