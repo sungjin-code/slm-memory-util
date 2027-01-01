@@ -23,7 +23,7 @@ bash run_all.sh    # build, check, judge-check, setup, then all four experiments
 ./run.sh setup     # download dataset (~25 min, rate limited) and models
 LIMIT=5 ./run.sh exp1          # smoke run on the first 5 tests
 LIMIT=5 ./run.sh exp2-slm      # containers are detached
-RUN_NAME=run3 bash run_exp7.sh              # exp3 -> exp6 -> exp7 -> exp8 from scratch
+RUN_NAME=run3 ./run.sh exp7-all             # background: exp3 -> exp6 -> exp7 -> exp8 from scratch
 ./run.sh exp7-notes | exp7-slm | exp8-slm   # one at a time; need exp3 + exp6 under RUN_NAME
 ./run.sh status | logs <name> | stop <name> | analyze
 ```
@@ -52,7 +52,7 @@ On a Windows dev machine (Git Bash): `export MSYS_NO_PATHCONV=1`, and use a sepa
 - Exp 6 (`exp6-slm`, `slm planner`, class `PlannerJobs`): `PLANNER_MODEL` (32B, split over `PLANNER_GPUS` GPUs per worker, no batching) plans (request only) and extracts, `SLM_MODEL` only answers; `plan_big` vs `recall_big` (no plan). Baselines from `exp3_act_<model>/`. Each step is its own call because exp5's in-call plan was skipped. Not the FAILURE_ANALYSIS `plan` condition.
 - Exp 7 (diagnosis): `exp7-notes` (`judge_notes.py`: judges whether exp3/exp6 notes state the preference; stops unless it agrees with `note_labels.csv`) and `exp7-slm` (`slm diag`, `DiagJobs`: `gold_mixed`, `gold_only`, `gold_big`, `plan_forced`). The workers' hooks are `answer_model`, `prefix`, `thinking` on the job classes.
 - Exp 8 (`exp8-slm`, `train_sft.py` then `SftJobs`): LoRA on `SLM_MODEL` to write the recall note, 5-fold over personas (`folds`/`split`), compared with a few-shot control. Needs `exp7-notes`. With `LIMIT` it writes to `exp8_sft_<model>_trial/`.
-- Exp 7 and 8 reuse the exp3 and exp6 results under the same `RUN_NAME` and refuse to start without them (`require`, checked inside the container because host file tests may not work on the server). `bash run_exp7.sh` (with a new `RUN_NAME`) produces the whole chain from scratch, with `PLANNER_MODEL=Qwen/Qwen3-8B` as in the reported exp6; `note_labels.csv` carries the labelled note texts so it depends on no run.
+- Exp 7 and 8 reuse the exp3 and exp6 results under the same `RUN_NAME` and refuse to start without them (`require`, checked inside the container because host file tests may not work on the server). `./run.sh exp7-all` (with a new `RUN_NAME`; runs `run_exp7.sh` with nohup on the host) produces the whole chain from scratch, with `PLANNER_MODEL=Qwen/Qwen3-8B` as in the reported exp6; `note_labels.csv` carries the labelled note texts so it depends on no run.
 - MPT: `prepare_mpt.py` downloads the release and builds `processed.json` (with the oracle sessions); `mpt.py` holds the prompt, parser and F1 scoring, ported from the reference code in `mpt-pilot-main/` (git-ignored, not needed at run time). The same two experiment scripts take `mpt` as an argument; MPT uses no judge and no API.
 - `analyze.py`: recomputes all metrics from the logs alone; both experiments call it at the end.
 

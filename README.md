@@ -478,13 +478,13 @@ KnowAct Act에서 남은 실패가 어디서 오는지 가르고(exp7), 1.7B가 
 
 ```bash
 git pull
-LIMIT=5 RUN_NAME=trial bash run_exp7.sh                   # 시험 실행: 전체 흐름을 테스트 5개로
-RUN_NAME=run3 nohup bash run_exp7.sh > run_exp7.out 2>&1 &   # 본 실행
-tail -f run_exp7.out                                      # 어느 단계인지
-bash run.sh status                                        # 실행 중인 단계의 진행률
+LIMIT=5 RUN_NAME=trial bash run.sh exp7-all   # 시험 실행: 전체 흐름을 테스트 5개로
+RUN_NAME=run3 bash run.sh exp7-all            # 본 실행 (.env의 RUN_NAME을 바꿔 두면 앞에 안 붙여도 됩니다)
+bash run.sh status                            # 어느 단계인지와 그 단계의 진행률
+bash run.sh stop exp7-all                     # 중단. 같은 명령으로 다시 시작하면 이어집니다
 ```
 
-스크립트는 build, test, judge-check, setup 뒤에 아래 단계를 하나씩 실행합니다. 뒤 단계가 앞 단계의 결과를 읽으므로 **한 단계가 실패하면 거기서 멈춥니다.** 원인을 고치고 같은 명령을 다시 실행하면 끝난 작업은 건너뜁니다.
+`exp7-all`은 다른 명령처럼 바로 돌아오고, 백그라운드에서 build, test, judge-check, setup 뒤에 아래 단계를 하나씩 실행합니다. 뒤 단계가 앞 단계의 결과를 읽으므로 **한 단계가 실패하면 거기서 멈춥니다.** 원인을 고치고 같은 명령을 다시 실행하면 끝난 작업은 건너뜁니다.
 
 | 단계 | 내용 | 판정 API |
 |---|---|---|

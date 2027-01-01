@@ -12,6 +12,7 @@ ref_scripts/
 mpt-pilot-main/
 *.jsonl
 *.log
+*.out
 
 # python / editor
 .venv/

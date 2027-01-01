@@ -3,7 +3,7 @@
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")"
 die() { echo "error: $*" >&2; exit 1; }
-usage() { echo "usage: ./run.sh build|test|check|judge-check|setup|models|exp1|exp2-slm|exp1-mpt|exp2-slm-mpt|exp1-memorycode|exp2-slm-memorycode|exp3-slm|exp4-slm|exp5-slm|exp5-slm-transfer|exp6-slm|exp7-notes|exp7-slm|exp8-slm|analyze|status|logs <name>|stop <name|all>"; exit 1; }
+usage() { echo "usage: ./run.sh build|test|check|judge-check|setup|models|exp1|exp2-slm|exp1-mpt|exp2-slm-mpt|exp1-memorycode|exp2-slm-memorycode|exp3-slm|exp4-slm|exp5-slm|exp5-slm-transfer|exp6-slm|exp7-notes|exp7-slm|exp8-slm|exp7-all|analyze|status|logs <name>|stop <name|all>"; exit 1; }
 
 cmd=${1:-}; [ -n "$cmd" ] || usage
 ENV_FILE=${ENV_FILE:-.env}
@@ -23,6 +23,9 @@ NOTE_MODEL=${NOTE_MODEL:-Qwen/Qwen3-8B}  # exp4; containers get it even if the e
 PLANNER_MODEL=${PLANNER_MODEL:-Qwen/Qwen3-32B}  # exp6; only `models` downloads it, setup does not
 PREFIX=sungjin_  # every container this script starts is named $PREFIX<command>
 [[ ${RUN_NAME:-} =~ ^[A-Za-z0-9._-]+$ ]] || die "RUN_NAME must use only letters, digits, . _ -"
+
+# exp7-all is run_exp7.sh kept running on the host: it starts one step container after another
+chain_pid() { pgrep -u "$(id -u)" -f 'run_exp7\.sh$' || true; }
 
 # Output root. Its parent must exist, so a clone in the wrong place cannot create a stray folder.
 : "${HOST_DATA_ROOT:?set HOST_DATA_ROOT in $ENV_FILE}"
@@ -89,6 +92,16 @@ setup)
 models)
     extra=(-e "PLANNER_MODEL=$PLANNER_MODEL")
     start models 2 "" python download_models.py ;;
+exp7-all)  # exp3 -> exp6 -> exp7 -> exp8 in the background
+    need_gpus
+    [ -z "$(chain_pid)" ] || die "exp7-all is already running. Stop it with: ./run.sh stop exp7-all"
+    [ ! -f "$ROOT/results/$RUN_NAME/exp3_act_${SLM_MODEL##*/}/judge.jsonl" ] ||
+        echo "note: RUN_NAME=$RUN_NAME already has results, which are kept. Use a new name to generate from scratch."
+    export ENV_FILE RUN_NAME LIMIT GPUS CPUS
+    # the planner of the reported exp6 run (fits on one GPU), whatever the env file says
+    PLANNER_MODEL=${cli_pmodel:-Qwen/Qwen3-8B} PLANNER_GPUS=${cli_pgpus:-1} nohup bash run_exp7.sh >>run_exp7.out 2>&1 &
+    echo "started exp7-all  RUN_NAME=$RUN_NAME gpus=$GPUS limit=${LIMIT:-all}"
+    echo "progress: ./run.sh status    log: $PWD/run_exp7.out" ;;
 exp7-notes)  # judge API only
     start "$cmd" 2 "" python judge_notes.py ;;
 exp1 | exp1-mpt | exp1-memorycode)  # one GPU
@@ -121,12 +134,21 @@ analyze)
     base_args 2 ""
     docker run --rm --name "$PREFIX$cmd" "${args[@]}" "$IMAGE" analyze python analyze.py && tail -n 30 "$LOGS/analyze.log" ;;
 status)  # only what is running now; if nothing is, the one started last
+    if [ -f run_exp7.out ]; then
+        if [ -n "$(chain_pid)" ]; then echo "== exp7-all: running"; else echo "== exp7-all: not running"; fi
+        tail -n 3 run_exp7.out
+    fi
     names=$(docker ps -f "name=^$PREFIX" --format '{{.Names}}')
     [ -n "$names" ] || names=$(docker ps -n 1 -f "name=^$PREFIX" --format '{{.Names}}')
     [ -n "$names" ] || echo "no containers"
     m=${SLM_MODEL##*/}
     for c in $names; do
         n=${c#"$PREFIX"}
+        # the RUN_NAME and LIMIT the container was started with, which need not be those of the env file
+        vars=$(docker inspect -f '{{range .Config.Env}}{{println .}}{{end}}' "$c")
+        run=$(sed -n 's/^RUN_NAME=//p' <<<"$vars"); run=${run:-$RUN_NAME}
+        limit=$(sed -n 's/^LIMIT=//p' <<<"$vars")
+        logs=$ROOT/results/$run/logs
         docker ps -a -f "name=^$c\$" --format 'table {{.Names}}\t{{.Status}}'
         case $n in
             exp1 | exp1-mpt | exp1-memorycode) d=${n//-/_} ;;
@@ -140,16 +162,23 @@ status)  # only what is running now; if nothing is, the one started last
             exp6-slm) d=exp6_planner_$m ;;
             exp7-notes) d=exp7_notes_$m ;;
             exp7-slm) d=exp7_diag_$m ;;
-            exp8-slm) d=exp8_sft_$m; [ -z "$LIMIT" ] || d=${d}_trial ;;
+            exp8-slm) d=exp8_sft_$m; [ -z "$limit" ] || d=${d}_trial ;;
             *) d= ;;  # setup, models: no progress file
         esac
-        f=$ROOT/results/$RUN_NAME/$d/status.json
+        f=$ROOT/results/$run/$d/status.json
         if [ -n "$d" ] && [ -f "$f" ]; then echo "-- $f"; cat "$f"; echo; fi
-        if [ -f "$LOGS/$n.log" ]; then echo "-- $LOGS/$n.log"; tail -n 5 "$LOGS/$n.log"; fi
+        if [ -f "$logs/$n.log" ]; then echo "-- $logs/$n.log"; tail -n 5 "$logs/$n.log"; fi
     done ;;
 logs) tail -n 50 -f "$LOGS/${2:?name}.log" ;;
 stop)
-    if [ "${2:?name}" = all ]; then  # only the containers of this project, not every sungjin_* one
+    if [ "${2:?name}" = all ] || [ "$2" = exp7-all ]; then  # the script first, or it reports the stopped step as failed
+        pid=$(chain_pid); [ -z "$pid" ] || { kill $pid; echo "stopped exp7-all"; }
+    fi
+    if [ "$2" = exp7-all ]; then
+        for n in setup exp3-slm exp6-slm exp7-notes exp7-slm exp8-slm; do
+            [ -z "$(docker ps -q -f "name=^$PREFIX$n\$")" ] || docker stop "$PREFIX$n"
+        done
+    elif [ "$2" = all ]; then  # only the containers of this project, not every sungjin_* one
         for n in setup models exp1 exp1-mpt exp1-memorycode exp2-slm exp2-slm-mpt exp2-slm-memorycode exp3-slm exp4-slm exp5-slm exp5-slm-transfer exp6-slm exp7-notes exp7-slm exp8-slm; do
             [ -z "$(docker ps -q -f "name=^$PREFIX$n\$")" ] || docker stop "$PREFIX$n"
         done
