@@ -529,30 +529,31 @@ def test_diag():
 
 
 def test_judge_notes():
-    """Exp 7a: nothing is judged unless the judge agrees with the labels of this exp3 run."""
+    """Exp 7a: nothing is judged unless the judge agrees with the fresh labels."""
     import judge_notes
     baselines()
     labels, real = T / "labels.csv", judge_notes.LABELS
     judge_notes.LABELS = labels
 
     def write(stated):
-        keys = [(t["test_id"], c, "recall_note") for t in tests for c in common.EXPR][:10]
-        labels.write_text("test_id,cond,item,label,note\n" + "".join(
+        keys = [(t["test_id"], c, "recall_big_note") for t in tests for c in common.EXPR][:10]
+        # an exp3 note the judge gets wrong: reported, but it must not count
+        labels.write_text("test_id,cond,item,label,note\nt_P1_a,explicit,recall_note,absent,a note\n" + "".join(
             f"{i},{c},{t},{'stated' if n < stated else 'absent'},a note\n" for n, (i, c, t) in enumerate(keys)))
     run_dir = common.RUN / "exp7_notes_slm-x"
     e2._client = c = FakeClient()
     try:
         write(8)  # the fake judge passes everything: agreement 0.8
         assert "agreement 0.800" in str(raises(Fatal, judge_notes.main))
-        assert c.n == 10 and (run_dir / "check.csv").exists()
+        assert c.n == 11 and (run_dir / "check.csv").exists()
         assert not (run_dir / "config.json").exists() and not (run_dir / "note_judge.jsonl").exists()
         write(9)
         judge_notes.main()
-        assert c.n == 10 + 4 * 3 * 3 and len(list(read_jsonl(run_dir / "note_judge.jsonl"))) == 36
+        assert c.n == 11 + 4 * 3 * 3 and len(list(read_jsonl(run_dir / "note_judge.jsonl"))) == 36
         row = table(run_dir / "notes_stated.csv")[0]
         assert row["stated"] == "1.0" and row["n"] == "12"
         judge_notes.main()
-        assert c.n == 46
+        assert c.n == 47
     finally:
         judge_notes.LABELS = real
 

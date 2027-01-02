@@ -490,11 +490,22 @@ bash run.sh stop exp7-all                     # 중단. 같은 명령으로 다�
 |---|---|---|
 | `exp3-slm` | 9절. `hint`, `recall`, `extract`, `gold` (1.7B) | 12,000회 |
 | `exp6-slm` | 12절. `recall_big`, `plan_big`. **`PLANNER_MODEL=Qwen3-8B`, `PLANNER_GPUS=1`로 고정**(보고한 exp6과 같은 설정, `.env`보다 우선) | 6,000회 |
-| `exp7-notes` | 13.3절 | 9,160회 |
+| `exp7-notes` | 13.3절 | 9,240회 |
 | `exp7-slm` | 13.3절 | 8,000회 |
 | `exp8-slm` | 13.4절 | 18,000회 |
 
 `.env`의 `GPUS`, `CPUS`를 씁니다. 하나씩 직접 실행해도 됩니다(`RUN_NAME=run3 bash run.sh exp3-slm`). exp3·exp6 결과가 없거나 `exp7-notes`가 끝나지 않았으면 생성 전에 `FATAL`로 멈춥니다.
+
+**이미 끝난 결과에서 이어 하기:** 같은 `RUN_NAME`에 exp3과 exp6이 끝나 있으면 새로 만들 필요가 없습니다. build한 뒤 `exp7-notes` → `exp8-slm` 순으로 실행하세요. `exp7-slm`은 exp3과 exp6만 읽으므로 언제 실행해도 됩니다.
+
+```bash
+bash run.sh build && docker image prune -f        # 코드가 이미지에 들어가므로 고친 뒤에는 꼭 build
+bash run.sh test
+RUN_NAME=run1 bash run.sh exp7-notes              # 검증 240건 → 통과하면 본 판정 9,000건
+bash run.sh logs exp7-notes                       # "judge vs labels" 두 줄 확인
+LIMIT=5 RUN_NAME=run1 bash run.sh exp8-slm        # 시험 실행 (_trial 폴더). exp7-notes가 끝난 뒤에
+RUN_NAME=run1 bash run.sh exp8-slm                # 본 실행
+```
 
 ### 13.2 재현 범위
 
@@ -504,7 +515,15 @@ bash run.sh stop exp7-all                     # 중단. 같은 명령으로 다�
 
 ### 13.3 exp7: 진단
 
-**`exp7-notes`** — gpt-5.1이 메모에 정답 선호가 적혔는지 판정합니다(`judge_notes.py`). 먼저 손으로 분류해 둔 메모 160건(`note_labels.csv`, 분류자 Claude)으로 판정기를 검증하고, **일치율이 0.85 미만이면 멈춥니다.** 불일치는 `exp7_notes_<모델>/check.csv`에 있습니다. `NOTE_JUDGE` 프롬프트를 고친 뒤에는 build하고 다시 실행하면 됩니다. 통과하면 `recall`, `recall_big`, `plan_big` 메모 9,000건을 판정합니다.
+**`exp7-notes`** — gpt-5.1이 메모에 정답 선호가 적혔는지 판정합니다(`judge_notes.py`). 먼저 손으로 분류해 둔 메모 240건(`note_labels.csv`, 분류자 Claude)으로 판정기를 검증합니다. 일치율은 exp3 메모 160건과 exp6 메모 80건을 따로 로그에 남기고, **exp6 메모 80건의 일치율이 0.85 미만이면 멈춥니다.** 불일치는 `exp7_notes_<모델>/check.csv`에 있습니다. `NOTE_JUDGE` 프롬프트를 고친 뒤에는 build하고 다시 실행하면 됩니다. 통과하면 `recall`, `recall_big`, `plan_big` 메모 9,000건을 판정합니다.
+
+판정기 수정 이력 (2027-01-02):
+
+- 첫 검증은 160건에서 0.831로 멈췄습니다. 불일치 27건 중 22건이 라벨은 "적힘", 판정은 fail이었습니다. 이 22건의 Act 통과율은 82%로, 둘 다 "적힘"으로 본 35건(80%)과 비슷하고 둘 다 "안 적힘"으로 본 98건(30%)과 달라 판정기가 너무 엄격하다고 보았습니다.
+- `NOTE_JUDGE`에서 시기, 빈도, 부위, 비교 대상 같은 세부는 빠져도 되고 핵심이 적혀 있으면 pass라고 명시했습니다.
+- 라벨 5건을 "적힘"에서 "단서만"으로 바로잡았습니다(지도 수집 2, 금·은 액세서리 2, 디자이너 핸드백 1). 불일치 사례만 다시 읽었으므로 나머지 라벨의 오류는 확인하지 않았습니다.
+- 프롬프트를 160건의 오류를 보고 고쳤으므로 그 일치율은 실제보다 높게 나올 수 있습니다. 그래서 160건에 없는 테스트에서 exp6 메모 80건을 새로 뽑아 분류하고, 통과 여부는 이 80건으로만 정합니다. 이 80건을 보고 프롬프트를 다시 고치면 새 표본이 필요합니다.
+- 80건도 같은 분류자가 새 기준을 정한 뒤에 분류했으므로, 사람이 독립적으로 확인한 검증은 아닙니다.
 
 **`exp7-slm`**
 
@@ -544,7 +563,7 @@ bash run.sh stop exp7-all                     # 중단. 같은 명령으로 다�
 
 ## 14. API 호출량
 
-`exp8-slm`은 판정에 18,000회(메모 9,000 + 답변 9,000), `exp7-slm`은 8,000회, `exp7-notes`는 9,160회를 씁니다.
+`exp8-slm`은 판정에 18,000회(메모 9,000 + 답변 9,000), `exp7-slm`은 8,000회, `exp7-notes`는 9,240회를 씁니다.
 
 `exp6-slm`은 판정에 6,000회를 씁니다.
 

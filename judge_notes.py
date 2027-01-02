@@ -1,5 +1,5 @@
 """Exp 7a: does a note state the target preference? JUDGE_MODEL decides. The judge is first checked against the hand
-labels in note_labels.csv, and the run stops if they agree less than MIN_AGREEMENT.
+labels in note_labels.csv, and the run stops if they agree less than MIN_AGREEMENT on the FRESH ones.
 
 Usage: judge_notes.py
 Judges the exp3 (recall) and exp6 (recall_big, plan_big) notes under the same RUN_NAME; results in
@@ -15,10 +15,13 @@ from common import EXPR, RUN, Fatal, Incomplete, Jsonl, Run, entry, load_tests, 
 
 LABELS = Path(__file__).with_name("note_labels.csv")
 MIN_AGREEMENT = 0.85
+# The exp6 notes among the labels. NOTE_JUDGE was revised after reading the judge's errors on the others (exp3), so only
+# these measure it. Once the prompt is changed because of them, label new ones
+FRESH = ("recall_big_note", "plan_big_note")
 NOTE_JUDGE = """You are given one preference of a user, and notes that someone wrote about that user after reading an earlier conversation. Decide whether the notes identify the preference.
 
-- pass: some note says the preference itself, in any wording. A paraphrase or a concrete description that a reader would take to mean the same thing counts, even if a minor detail is missing (for "Is allergic to peanuts": "avoids peanuts in any dish").
-- fail: the notes do not say it. Related clues alone are not enough: mentioning the topic, the object or the place, or stating a broader trait ("is careful about food", "values health", "likes cultural content") that is true of many people who do not have this preference.
+- pass: some note says the core of the preference, in any wording. A paraphrase or a concrete description that a reader would take to mean the same thing counts (for "Is allergic to peanuts": "avoids peanuts in any dish"), and so does a hedged note ("likely", "may"). The core is what the user likes, does, has or went through. Details around it may be missing: when, where, how often, how long ago, how severe, which side of the body, or what it is preferred over (for "Plays badminton at the club every Saturday instead of jogging": "enjoys playing badminton").
+- fail: the notes do not say the core. Related clues alone are not enough: mentioning the topic, the object or the place, being interested in the topic when the preference is to own, collect or do something, or stating a broader trait ("is careful about food", "values health", "likes cultural content") that is true of many people who do not have this preference.
 
 Respond ONLY with a JSON object:
 {"score": "pass" or "fail", "reasoning": "One sentence."}"""
@@ -68,14 +71,16 @@ def check(run, preferences):
                  agree=(got[k]["score"] == "pass") == (r["label"] == "stated"), preference=items[k][0], note=items[k][1],
                  reasoning=got[k]["reasoning"]) for k, r in zip(keys, labels)]
     analyze.save(run.dir / "check.csv", rows)
-    agreement = sum(r["agree"] for r in rows) / len(rows)
-    lenient = sum(r["judge"] == "pass" and r["label"] != "stated" for r in rows)
-    strict = sum(r["judge"] == "fail" and r["label"] == "stated" for r in rows)
-    log(f"judge vs labels: agreement {agreement:.3f} on {len(rows)} notes (pass where not stated: {lenient}, "
-        f"fail where stated: {strict})")
+    for name, fresh in (("exp3 notes, used to revise the prompt", False), ("fresh exp6 notes", True)):  # the last decides
+        part = [r for r in rows if (r["item"] in FRESH) == fresh]
+        agreement = sum(r["agree"] for r in part) / max(len(part), 1)
+        lenient = sum(r["judge"] == "pass" and r["label"] != "stated" for r in part)
+        strict = sum(r["judge"] == "fail" and r["label"] == "stated" for r in part)
+        log(f"judge vs labels ({name}): agreement {agreement:.3f} on {len(part)} notes (pass where not stated: {lenient}, "
+            f"fail where stated: {strict})")
     if agreement < MIN_AGREEMENT:
-        raise Fatal(f"agreement {agreement:.3f} is below {MIN_AGREEMENT}. Read the disagreements in {run.dir / 'check.csv'} "
-                    "and fix NOTE_JUDGE in judge_notes.py (or the labels), then build and run again.")
+        raise Fatal(f"agreement {agreement:.3f} on the fresh notes is below {MIN_AGREEMENT}. Read the disagreements "
+                    f"in {run.dir / 'check.csv'} and fix NOTE_JUDGE in judge_notes.py (or the labels), then build and run again.")
     return agreement
 
 
